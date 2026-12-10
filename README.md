@@ -1,16 +1,24 @@
 # Inferenza di DAG di dipendenza da osservazioni di co-occorrenza
 
-Tesi di laurea triennale in Informatica, Università di Catania (Dipartimento di Matematica e Informatica). Relatore: Prof. Antonino Furnari.
+*Inferring dependency DAGs from co-occurrence observations*
 
-Il PDF compilato è [`finale.pdf`](finale.pdf).
+Bachelor's thesis in Computer Science, University of Catania.
+Supervisor: Prof. Antonino Furnari. Co-supervisor: Dr. Luigi Seminara.
 
-Comandi da usare:
-- `make` per compilare i sorgenti latex
-- `make clean` per pulire
-- `make web` per generare la versione web in `out/web`
-- `make web-dev` per la versione web con server di sviluppo (http://localhost:5180), che si aggiorna a ogni salvataggio
-- `make web-check` per controllare i sorgenti senza generare niente
+> **The thesis is written in Italian, and so is all the content of this repository** (text, figures, comments in the sources).
 
-A ogni push su `main` la GitHub Action in `.github/workflows/web.yml` compila il PDF e la versione web e li pubblica su GitHub Pages (in Settings → Pages la sorgente deve essere «GitHub Actions»). Il PDF è anche nel sito, come `Galiano_Tesi_Triennale.pdf`.
+- **PDF:** [`finale.pdf`](finale.pdf)
+- **Website:** [emanuelegaliano.github.io/bachelor-thesis](https://emanuelegaliano.github.io/bachelor-thesis/), generated with [texweb](https://github.com/emanuelegaliano/texweb)
 
-La versione web usa [texweb](https://github.com/emanuelegaliano/texweb), da clonare accanto a questa repo (`../texweb`, con `npm install`). Se è altrove: `make web TEXWEB=/percorso/di/texweb/bin/texweb.js`.
+## Build
+
+```sh
+make        # PDF
+make web    # website in out/web (needs texweb cloned in ../texweb)
+```
+
+## License
+
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/): you may share this work, unchanged and with attribution, for non-commercial purposes only. Any other use (adaptations, commercial use) requires the author's permission. See [LICENSE](LICENSE).
+
+The logos of the University of Catania and of the Co-AI research group belong to their owners and are not covered by this license.
