@@ -60,10 +60,9 @@ jobs:
         run: make
         working-directory: notes
 
+      # texweb copia finale.pdf nel sito e lo collega dal pulsante «PDF»
       - name: Sito
-        run: |
-          make web TEXWEB=../texweb/bin/texweb.js
-          cp finale.pdf out/web/Galiano_Tesi_Triennale.pdf
+        run: make web TEXWEB=../texweb/bin/texweb.js
         working-directory: notes
 
       - uses: actions/upload-pages-artifact@v5
