@@ -8,6 +8,11 @@ export default {
   repository: 'emanuelegaliano/bachelor-thesis',
   // logo del gruppo di ricerca nella home; nel PDF è sotto l'abstract (file escluso dal sito)
   logo: 'images/Co-AI_logo.png',
+  // relatore e correlatore nella home
+  credits: [
+    { role: 'Relatore', name: 'Prof. Antonino Furnari', url: 'https://antoninofurnari.github.io' },
+    { role: 'Correlatore', name: 'Dr. Luigi Seminara', url: 'https://seminaraluigi.altervista.org' },
+  ],
   exclude: ['parts/misc/logo_coai'],
   // tema scuro con i colori della tesi (bordeaux, tan, ash grey, light blue) su un grigio caldo
   theme: {

@@ -3,7 +3,7 @@
 *Inferring dependency DAGs from co-occurrence observations*
 
 Bachelor's thesis in Computer Science, University of Catania.
-Supervisor: Prof. Antonino Furnari. Co-supervisor: Dr. Luigi Seminara.
+Supervisor: [Prof. Antonino Furnari](https://antoninofurnari.github.io). Co-supervisor: [Dr. Luigi Seminara](https://seminaraluigi.altervista.org).
 
 > **The thesis is written in Italian, and so is all the content of this repository** (text, figures, comments in the sources).
 
