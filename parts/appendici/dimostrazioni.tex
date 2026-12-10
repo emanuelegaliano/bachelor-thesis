@@ -1,0 +1,127 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Dimostrazioni}\label{appendice:dimostrazioni}
+
+\lettrine{I}{n questa} appendice vengono esposti in dettaglio i passaggi matematici e le dimostrazioni formali a supporto delle proposizioni e delle proprietà teoriche introdotte nei capitoli precedenti. Queste derivazioni garantiscono la consistenza probabilistica del modello generativo proposto e forniscono il rigore matematico necessario per giustificare le formulazioni algebriche impiegate nelle fasi di ottimizzazione e di stima.
+
+
+\section{Validità del modello generativo}\label{appendice:dimostrazioni:validita}
+
+\begin{proposition}
+Per ogni DAG di dipendenza fissato \(G\), la funzione \(x \mapsto P(x \mid G)\) definita dal modello generativo è una distribuzione di probabilità su \(\{0,1\}^n\).
+\end{proposition}
+
+\begin{proof}
+Fissato un DAG di dipendenza \(G\), si consideri la funzione
+\[
+P(x \mid G)
+=
+\sum_{\pi \in \mathcal{L}(G)} \sum_{k=0}^{n}
+P(x \mid \pi,k,G)\,P(k)\,P(\pi \mid G),
+\]
+dove \(\mathcal{L}(G)\) denota l'insieme degli ordinamenti topologici di \(G\), \(P(k)\) è una distribuzione di probabilità su \(\{0,\dots,n\}\), \(P(\pi \mid G)\) è una distribuzione di probabilità su \(\mathcal{L}(G)\), e
+\[
+P(x \mid \pi,k,G)=\mathbf{1}[x=\mathrm{prefix}(\pi,k)].
+\]
+
+Per dimostrare che \(P(x \mid G)\) è una distribuzione di probabilità su \(\{0,1\}^n\), occorre verificare la non negatività e la normalizzazione.
+
+\paragraph{Non negatività.}
+Per ogni \(x \in \{0,1\}^n\), ogni termine della somma è non negativo, poiché
+\[
+P(x \mid \pi,k,G)=\mathbf{1}[x=\mathrm{prefix}(\pi,k)] \in \{0,1\}, 
+\quad P(k)\ge 0, \quad P(\pi \mid G)\ge 0.
+\]
+Ne segue che \(P(x \mid G)\ge 0\).
+
+\paragraph{Normalizzazione.}
+Si ha
+\[
+\sum_{x \in \{0,1\}^n} P(x \mid G)
+=
+\sum_{x} \sum_{\pi \in \mathcal{L}(G)} \sum_{k=0}^{n}
+P(x \mid \pi,k,G)\,P(k)\,P(\pi \mid G).
+\]
+Scambiando l’ordine delle somme,
+\[
+=
+\sum_{\pi \in \mathcal{L}(G)} \sum_{k=0}^{n}
+P(k)\,P(\pi \mid G)
+\sum_{x} P(x \mid \pi,k,G).
+\]
+Per \(\pi\) e \(k\) fissati la distribuzione è degenere, concentrata su un unico punto \(x=\mathrm{prefix}(\pi,k)\). Pertanto
+\[
+\sum_{x} P(x \mid \pi,k,G)
+=
+\sum_{x} \mathbf{1}[x=\mathrm{prefix}(\pi,k)]
+=
+1.
+\]
+Quindi
+\[
+\sum_{x \in \{0,1\}^n} P(x \mid G)
+=
+\sum_{\pi \in \mathcal{L}(G)} \sum_{k=0}^{n}
+P(k)\,P(\pi \mid G).
+\]
+Poiché \(P(k)\) e \(P(\pi \mid G)\) sono distribuzioni di probabilità,
+\[
+\sum_{k=0}^{n} P(k)=1,
+\qquad
+\sum_{\pi \in \mathcal{L}(G)} P(\pi \mid G)=1.
+\]
+Pertanto
+\[
+\sum_{x \in \{0,1\}^n} P(x \mid G)=1.
+\]
+
+\noindent
+\medskip
+Si conclude che \(P(x \mid G)\) è una distribuzione di probabilità su \(\{0,1\}^n\).
+\end{proof}
+
+\section{Dimostrazione del lower bound per il numero di ordinamenti topologici}\label{appendice:dimostrazioni:lower-bound}
+
+\begin{proposition}
+Sia $G$ un DAG su $n$ nodi e sia $\mathcal{M}$ l'insieme delle maschere distinte osservate nel dataset, con $|\mathcal{M}| = U$. Ogni maschera $m \in \mathcal{M}$ è un vettore binario di lunghezza $n$, ovvero $m \in \{0,1\}^n$. Supponiamo che ogni $m \in \mathcal{M}$ sia il prefisso di qualche ordinamento topologico di $G$, ovvero che per ogni $m \in \mathcal{M}$ esistano $\sigma \in L(G)$ e $k \in \{0, \ldots, n\}$ tali che
+\[
+    m_i = \mathbf{1}[i \in \{\sigma(1), \ldots, \sigma(k)\}], \quad i = 1, \ldots, n.
+\]
+Allora vale il lower bound
+\begin{equation}
+    |L(G)| \geq \frac{U}{n+1}.
+\label{eq:lower_bound_LG}
+\end{equation}
+\myequation{Lower bound sugli ordinamenti topologici}
+
+\end{proposition}
+
+\begin{proof}[Dimostrazione del lower bound \eqref{eq:lower_bound_LG}] 
+Sia $G$ un DAG su $n$ nodi e sia $L(G)$ l'insieme dei suoi ordinamenti topologici. 
+Definiamo la mappa
+\[
+    \phi \colon L(G) \times \{0, 1, \ldots, n\} \to \mathcal{M} \subseteq \{0,1\}^n,
+    \qquad
+    \phi(\sigma, k)_i = \mathbf{1}[i \in \{\sigma(1), \ldots, \sigma(k)\}],
+\]
+che associa a ogni coppia (ordinamento, stadio) il vettore binario di lunghezza $n$ che indica i primi $k$ nodi nell'ordine $\sigma$, con la convenzione $\phi(\sigma, 0) = \mathbf{0}$.
+
+Poiché le maschere generate da un ordinamento $\sigma$ al variare di $k \in \{0,\ldots,n\}$
+sono tutte distinte, il vettore $\phi(\sigma, k)$ ha esattamente $k$ componenti uguali a $1$,
+quindi $\phi(\sigma, k) \neq \phi(\sigma, k')$ per $k \neq k'$, quindi la mappa $\phi$ è iniettiva nella seconda componente a $\sigma$ fissato. Ne segue che l'immagine di $\phi$ ha 
+cardinalità al più
+\[
+    |\mathrm{Im}(\phi)| \leq |L(G)| \cdot (n+1).
+\]
+perché per ogni ordinamento $\sigma$ ci sono al più $n+1$ maschere distinte generate da $\sigma$ al variare di $k$.
+
+Per ipotesi, le $U$ maschere distinte osservate nel dataset corrispondono ciascuna al 
+prefisso di qualche ordinamento topologico valido di $G$, ovvero appartengono tutte 
+all'immagine di $\phi$. Pertanto
+\[
+    U \leq |\mathrm{Im}(\phi)| \leq |L(G)| \cdot (n+1),
+\]
+da cui, dividendo per $(n+1) > 0$,
+\[
+    |L(G)| \geq \frac{U}{n+1}. \qedhere
+\]
+\end{proof}

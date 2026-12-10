@@ -1,0 +1,508 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Classi di Equivalenza e Ambiguità Osservazionale}\label{chap:appendice_classi_equivalenza}
+
+\lettrine{I}{n} questa appendice viene riportata la formalizzazione teorica completa delle \textbf{Classi di Equivalenza Osservazionale} e delle \textbf{Misure di Ambiguità Osservazionale} completando il \colorBox[thesisDark]{Capitolo \ref{chap:modello_generativo}} riducendo la sua dimensione con uno studio che non si è dimostrato prettamente necessario per la comprensione del modello, ma che fornisce un quadro più completo e rigoroso della teoria sottostante.
+
+\section{Classi di Equivalenza Osservazionale}\label{sec:classi_equivalenza}
+Il problema di \textbf{identificabilità} riguarda la possibilità di distinguere tra diversi grafi di dipendenza sulla base delle osservazioni. In generale è possibile che esistano più grafi $G$ che generano la stessa distribuzione di probabilità su $\{0, 1\}^n$, e quindi che siano indistinguibili a livello osservazionale. Il processo stocastico che induce le maschere osservate si può infatti descrivere così:
+\[
+G \rightarrow \mathcal{L}(G) \rightarrow \text{maschere osservate}
+\]
+
+\subsection{Non Iniettività della Mappatura}\label{subsec:non_iniettivita}
+Il problema di questo processo è che la mappatura da $G$ a $\mathcal{L}(G)$ non è \textbf{iniettiva}\footnote{Una mappatura è iniettiva se elementi diversi del dominio hanno immagini diverse nel codominio.}, poiché grafi diversi possono avere lo stesso insieme di ordinamenti topologici. Di conseguenza, se due grafi $G$ e $G\prime$ hanno $\mathcal{L}(G) = \mathcal{L}(G\prime)$, allora essi generano la stessa distribuzione di probabilità sulle osservazioni, rendendoli indistinguibili a livello osservazionale. Questo succede perché gli ordinamento topologici dipendono da una relazione di precedenza tra nodi e non da come quella prededenza viene rappresentata nell'insieme degli archi $E$. Ad esempio, se un arco $u \to v$ viene già implicato in un cammino più lungo $u \to w_1 \to w_2 \to \dots \to w_k \to v$, allora la presenza o assenza dell'arco diretto $u \to v$ non influenzerà l'insieme degli ordinamenti topologici, poiché $u$ precederà sempre $v$ in ogni ordinamento compatibile con il grafo, come illustrato nello schema concettuale della \colorBox[thesisDark]{Figura~\ref{fig:problema_identificabilita_mappatura}}.
+
+\begin{figure}[p]
+  \centering
+  \resizebox{0.92\textwidth}{!}{%
+    \begin{tikzpicture}[
+      boxBase/.style={rounded corners=10pt, line width=1.1pt, align=center},
+      boxBlue/.style={boxBase, fill=thesisBlueLight!35, draw=thesisBlue!80},
+      boxAccent/.style={boxBase, fill=thesisAccent!8, draw=thesisAccent!80},
+      boxYellow/.style={boxBase, fill=thesisYellowLight!70, draw=thesisTan!90},
+      boxGreen/.style={boxBase, fill=thesisGreenLight!50, draw=thesisGreen!90!black},
+      gnode/.style={circle, draw=thesisPrimary, fill=white, minimum size=0.65cm, font=\small\bfseries, inner sep=0pt, thick},
+      arrow/.style={-Stealth, thick, thesisPrimary},
+      arrowTrans/.style={-Stealth, dashed, line width=1.3pt, thesisAccent},
+      arrowFlow/.style={-Stealth, line width=1.8pt, thesisSecondary!85!black}
+    ]
+
+      % ==========================================
+      % 1. GRAFO G1 (RIDUZIONE TR) - ALTO SINISTRA
+      % ==========================================
+      \node[boxBlue, minimum width=4.6cm, minimum height=2.6cm] (boxG1) at (2.15, 6.5) {};
+      \node[font=\scriptsize\bfseries, text=thesisDark, anchor=north] at ([yshift=-8pt]boxG1.north) {Grafo $G_1$ (Riduzione TR)};
+      
+      % Nodi G1
+      \node[gnode] (v1) at (0.8, 6.0) {$v_1$};
+      \node[gnode] (v2) at (2.15, 6.0) {$v_2$};
+      \node[gnode] (v3) at (3.5, 6.0) {$v_3$};
+      \draw[arrow] (v1) -- (v2);
+      \draw[arrow] (v2) -- (v3);
+
+
+      % ==========================================
+      % 2. GRAFO G2 (CHIUSURA TC) - ALTO DESTRA
+      % ==========================================
+      \node[boxAccent, minimum width=4.6cm, minimum height=2.6cm] (boxG2) at (7.15, 6.5) {};
+      \node[font=\scriptsize\bfseries, text=thesisDark, anchor=north] at ([yshift=-8pt]boxG2.north) {Grafo $G_2$ (Chiusura TC)};
+      
+      % Nodi G2
+      \node[gnode] (w1) at (5.8, 6.0) {$v_1$};
+      \node[gnode] (w2) at (7.15, 6.0) {$v_2$};
+      \node[gnode] (w3) at (8.5, 6.0) {$v_3$};
+      \draw[arrow] (w1) -- (w2);
+      \draw[arrow] (w2) -- (w3);
+      \draw[arrowTrans] (w1) to[bend left=36] node[above=1pt, font=\tiny\bfseries, thesisAccent] {arco transitivo} (w3);
+
+
+      % ==========================================
+      % 3. ORDINAMENTI TOPOLOGICI L(G) - CENTRO
+      % ==========================================
+      \node[boxYellow, minimum width=7.2cm, minimum height=2.5cm] (boxOrd) at (4.65, 2.0) {};
+      \node[font=\scriptsize\bfseries, text=thesisDark, anchor=north] at ([yshift=-8pt]boxOrd.north) {Ordinamenti Topologici $\mathcal{L}(G)$};
+      \node[font=\small\ttfamily, text=thesisDark] at ([yshift=2pt]boxOrd.center) {$\mathcal{L}(G_1) = \mathcal{L}(G_2) = \{(v_1, v_2, v_3)\}$};
+      \node[font=\tiny\itshape, text=thesisSecondary!90!black, anchor=south] at ([yshift=7pt]boxOrd.south) {(Unico ordinamento topologico ammissibile)};
+
+
+      % ==========================================
+      % 4. MASCHERE BINARIE OSSERVATE - BASSO
+      % ==========================================
+      \node[boxGreen, minimum width=9.2cm, minimum height=2.7cm] (boxMask) at (4.65, -3.5) {};
+      \node[font=\scriptsize\bfseries, text=thesisDark, anchor=north] at ([yshift=-8pt]boxMask.north) {Maschere Binarie Osservate $\{0, 1\}^n$};
+      \node[font=\small\ttfamily, text=thesisDark] at ([yshift=4pt]boxMask.center) {$\{[0,0,0], \; [1,0,0], \; [1,1,0], \; [1,1,1]\}$};
+      \node[font=\tiny\bfseries, text=thesisAccent, fill=thesisAccent!10, draw=thesisAccent!40, rounded corners=4pt, inner sep=3.5pt, anchor=south] 
+        at ([yshift=7pt]boxMask.south) {Osservazionalmente Indistinguibili: $P(x \mid G_1) = P(x \mid G_2)$};
+
+
+      % ==========================================
+      % FRECCE DI FLUSSO CONNESSE AI BOX CREATI
+      % ==========================================
+      % Frecce convergenti verso il box giallo
+      \draw[arrowFlow] (boxG1.south) -- ([xshift=-1.4cm]boxOrd.north);
+      \draw[arrowFlow] (boxG2.south) -- ([xshift=1.4cm]boxOrd.north);
+      \node[font=\scriptsize\bfseries, text=thesisDark, fill=white, draw=thesisDark!40, rounded corners=6pt, inner sep=4pt, line width=0.8pt] 
+        at (4.65, 4.3) {Mappatura non iniettiva $\mathcal{L}(\cdot)$};
+
+      % Freccia verticale verso il box verde
+      \draw[arrowFlow] (boxOrd.south) -- (boxMask.north) 
+        node[midway, right=8pt, font=\scriptsize\ttfamily\bfseries, thesisDark] {$\text{prefix}(\cdot, k)$};
+
+    \end{tikzpicture}
+  }
+  \caption{Rappresentazione del problema di identificabilità e della mappatura non iniettiva $G \to \mathcal{L}(G) \to \text{maschere osservate}$. Grafi di dipendenza strutturalmente diversi (come la riduzione transitiva $G_1$ e la chiusura transitiva $G_2$) condividono lo stesso insieme di ordinamenti topologici $\mathcal{L}(G)$ e generano le medesime maschere binarie, risultando osservazionalmente indistinguibili.}
+  \label{fig:problema_identificabilita_mappatura}
+\end{figure}
+
+\smallskip
+\noindent
+Definiamo quindi la classe di equivalenza osservazionale strutturale di un grafo $G$ come
+\begin{definition}
+\textbf{Classe di equivalenza osservazionale strutturale.} La classe di equivalenza osservazionale strutturale di un grafo $G$ è l'insieme di tutti i grafi $G\prime$ che inducono lo stesso insieme di ordinamenti topologici, ovvero l'insieme
+\begin{equation}\label{eq:classe_equivalenza}
+\mathcal{C}(G) = \{G\prime : \mathcal{L}(G) = \mathcal{L}(G\prime), \quad \forall G\prime \in \mathcal{G}\}
+\end{equation}
+\myequation{Definizione formale della classe di equivalenza osservazionale strutturale di un grafo $G$.}
+dove $\mathcal{G}$ è l'insieme di tutti i grafi di dipendenza possibili su $n$ nodi. In altre parole, $\mathcal{C}(G)$ contiene tutti i grafi che sono strutturalmente indistinguibili da $G$, in quanto condividono lo stesso insieme di ordinamenti topologici.
+\end{definition}
+
+\subsection{Riduzione e Chiusura Transitiva}\label{subsec:riduzione_chiusura_transitiva}
+In generale, ogni classe di equivalenza osservazionale strutturale è confinata da due estremi:
+\begin{itemize}
+  \item $\mathbf{\text{TC}(G)}$: la \textbf{chiusura transitiva} di $G$, che è il grafo ottenuto aggiungendo a $G$ tutti gli archi che sono implicati da cammini più lunghi. La chiusura transitiva rappresenta il grafo più denso della classe di equivalenza, poiché contiene tutti gli archi che non alterano l'insieme degli ordinamenti topologici.
+  \item $\mathbf{\text{TR}(G)}$: la \textbf{riduzione transitiva} di $G$, che è il grafo ottenuto rimuovendo da $G$ tutti gli archi che sono implicati da cammini più lunghi. La riduzione rappresenta il grafo più sparso della classe di equivalenza, poiché contiene solo gli archi essenziali per mantenere l'insieme degli ordinamenti topologici invariato.
+\end{itemize}
+
+\noindent
+Allora tutti i grafi $H$ tali che
+\[
+E(\text{TR}(G)) \subseteq E(H) \subseteq E(\text{TC}(G))
+\]
+inducono lo stesso \textbf{poset}\footnote{Un poset (partially ordered set) è un insieme dotato di una relazione di ordine parziale, che in questo caso è rappresentata dagli ordinamenti topologici.} e quindi appartengono alla stessa classe di equivalenza osservazionale strutturale $\mathcal{C}(G)$.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    event/.style={circle, draw=thesisAccent, fill=thesisLight, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+    arrow_ess/.style={-Stealth, thick, thesisPrimary},
+    arrow_trans/.style={-Stealth, dashed, thick, thesisAccent},
+    graph_label/.style={font=\small\bfseries, text=thesisDark}
+  ]
+    % --- Grafo 1: Riduzione Transitiva TR(G) ---
+    \begin{scope}[shift={(0,0)}]
+      \node[event] (A1) at (0,0) {$v_1$};
+      \node[event] (A2) at (1.3,0) {$v_2$};
+      \node[event] (A3) at (2.6,0) {$v_3$};
+      \node[event] (A4) at (3.9,0) {$v_4$};
+      
+      \draw[arrow_ess] (A1) -- (A2);
+      \draw[arrow_ess] (A2) -- (A3);
+      \draw[arrow_ess] (A3) -- (A4);
+      
+      \node[graph_label] at (1.95,-1.2) {Riduzione $\text{TR}(G)$};
+    \end{scope}
+
+    % --- Grafo 2: Grafo Intermedio H ---
+    \begin{scope}[shift={(5.5,0)}]
+      \node[event] (B1) at (0,0) {$v_1$};
+      \node[event] (B2) at (1.3,0) {$v_2$};
+      \node[event] (B3) at (2.6,0) {$v_3$};
+      \node[event] (B4) at (3.9,0) {$v_4$};
+      
+      \draw[arrow_ess] (B1) -- (B2);
+      \draw[arrow_ess] (B2) -- (B3);
+      \draw[arrow_ess] (B3) -- (B4);
+      
+      \draw[arrow_trans] (B1) to[out=35, in=145] (B3);
+      
+      \node[graph_label] at (1.95,-1.2) {Grafo Intermedio $H$};
+    \end{scope}
+
+    % --- Grafo 3: Chiusura Transitiva TC(G) ---
+    \begin{scope}[shift={(11.0,0)}]
+      \node[event] (C1) at (0,0) {$v_1$};
+      \node[event] (C2) at (1.3,0) {$v_2$};
+      \node[event] (C3) at (2.6,0) {$v_3$};
+      \node[event] (C4) at (3.9,0) {$v_4$};
+      
+      \draw[arrow_ess] (C1) -- (C2);
+      \draw[arrow_ess] (C2) -- (C3);
+      \draw[arrow_ess] (C3) -- (C4);
+      
+      % Archi transitivi
+      \draw[arrow_trans] (C1) to[out=35, in=145] (C3);
+      \draw[arrow_trans] (C2) to[out=35, in=145] (C4);
+      \draw[arrow_trans] (C1) to[out=-35, in=-145] (C4);
+      
+      \node[graph_label] at (1.95,-1.2) {Chiusura $\text{TC}(G)$};
+    \end{scope}
+  \end{tikzpicture}%
+  }
+  \caption{Rappresentazione grafica della classe di equivalenza osservazionale strutturale per un ordinamento lineare semplice di quattro nodi ($v_1 \prec v_2 \prec v_3 \prec v_4$). A sinistra, la riduzione transitiva $\text{TR}(G)$ contiene solo gli archi essenziali per mantenere l'ordinamento. A destra, la chiusura transitiva $\text{TC}(G)$ contiene tutti i possibili archi diretti compatibili con l'ordine, inclusi quelli transitivi (in tratteggio bordeaux). Al centro viene mostrato un generico grafo intermedio $H$ appartenente alla stessa classe di equivalenza.}
+  \label{fig:classe_equivalenza_tikz}
+\end{figure} 
+
+\subsection{Cardinalità della Classe di Equivalenza Osservazionale Strutturale}\label{subsec:cardinalita_classe_equivalenza}
+Un grafo $G$ induce almeno
+\[
+2^{|E(\text{TC}(G))| - |E(\text{TR}(G))|}
+\]
+grafi indistinguibili che appartengono alla stessa classe di equivalenza osservazionale strutturale $\mathcal{C}(G)$, corrispondenti a tutte le possibili combinazioni di archi che si possono aggiungere o rimuovere senza alterare l'insieme degli ordinamenti topologici.
+
+\paragraph{Esempio limite: un ordinamento topologico.}
+Ipotizzando un grafo $G$ che induce un unico ordinamento topologico, ad esempio
+\[
+v_1 \prec v_2 \prec \dots \prec v_n,
+\]
+allora gli archi consecutivi $v_1 \to v_2, v_2 \to v_3, \dots, v_{n-1} \to v_n$ sono tutti essenziali, tutti gli altri archi forward sono implicati da cammini più lunghi e quindi non alterano l'insieme degli ordinamenti topologici.
+
+\noindent
+In totale gli archi forward sono
+\[
+\binom{n}{2}
+\]
+di cui solo $n-1$ sono essenziali, quindi quelli liberi sono
+\[
+\binom{n}{2} - (n-1) = \frac{(n-1)(n-2)}{2}.
+\]
+Ne segue che il numero di grafi indistinguibili a livello osservazionale è almeno
+\[
+2^{\frac{(n-1)(n-2)}{2}}.
+\]
+
+Ipotizzando $n=5$, si ha che il numero di grafi indistinguibili è almeno
+\[
+2^{\frac{(5-1)(5-2)}{2}} = 2^6 = 64.
+\]
+
+\section{Misure di Ambiguità Osservazionale}\label{sec:misure_ambiguita}
+In questo contesto, l'inferenza del modello generativo non agisce direttamente sull'insieme degli archi, ma sulla distribuzione osservazionale indotta dal grafo sulle maschere. La trasformazione che associa a un grafo $G$ la distribuzione $P(\cdot \mid G)$ non è, come si diceva precedentemente, iniettiva: grafi diversi possono generare la stessa distribuzione osservazionale, oppure distribuzioni molto simili. In tali casi il problema di ricostruzione del grafo di dipendenza risulta ambiguo, poiché l'informazione contenuta nei dati non è sufficiente a distinguere in modo univoco la struttura originale.
+
+Per studiare questo fenomeno, è utile introdurre alcune misure di ambiguità. L'idea di fondo è quantificare non solo quanti grafi risultano compatibili con la stessa evidenza osservazionale, ma anche quanto tali grafi possano essere diversi dal punto di vista strutturale. In questa prospettiva, una prima nozione naturale è quella di classe di equivalenza osservazionale distribuzionale.
+
+\subsection{Equivalenza distribuzionale e cardinalità}\label{subsec:equivalenza_distribuzionale_cardinalita}
+L'articolo \colorBox[thesisAccent]{\cite{Andersson1997} \citeauthor{Andersson1997}}, introdue la nozione di \emph{Markov Equivalence}, che si colloca nel contesto dei grafi aciclici diretti (DAG) per rappresentare il fatto che grafi strutturalmente distinti possano determinare il medesimo modello statistico. L'idea di base è che tali DAG risultino indistinguibili dal punto di vista delle sole indipendenze condizionate osservabili. Per questa ragione, invece di trattare ciascun grafo come un modello separato, gli autori propongono di raccogliere in un'unica classe tutti i DAG che inducono lo stesso oggetto statistico. Nel paper, la classe contenente un DAG $D$ è denotata con $[D]$ ed è rappresentata in modo canonico tramite il corrispondente \emph{essential graph}\footnote{Nel contesto dei DAG Markoviani, l'\emph{essential graph} rappresenta in forma compatta l'intera classe di equivalenza, evidenziando gli orientamenti comuni a tutti i DAG della classe e lasciando non orientati quelli non identificabili dal solo modello di indipendenze condizionate.}.
+
+Qui si adotta la stessa idea a livello concettuale, ma la si applica a un oggetto osservazionale diverso. Infatti, in questo modello i dati non consistono in relazioni di indipendenza condizionata, bensì in maschere binarie generate da un processo stocastico che dipende dagli ordinamenti topologici indotti dal grafo di dipendenza. Di conseguenza, due grafi devono essere considerati osservazionalmente equivalenti non quando inducono lo stesso modello Markoviano, ma quando inducono la stessa distribuzione sulle maschere osservabili.
+
+\medskip
+\noindent
+Questo porta alla seguente definizione.
+
+\begin{definition}
+\textbf{Classe di equivalenza osservazionale distribuzionale.} Data una famiglia di grafi candidati $\mathcal{G}$, la \emph{classe di equivalenza osservazionale distribuzionale} (o \emph{statistica}) di un grafo $G \in \mathcal{G}$ è definita come\footnote{In questo caso $\cdot$ è un segnaposto che indica che la distribuzione è considerata su tutte le possibili osservazioni $x \in \{0,1\}^n$.}
+\begin{equation}\label{eq:classe_equivalenza_distribuzionale}
+\mathcal{E}(G)
+=
+\{H \in \mathcal{G} : P(\cdot \mid H) = P(\cdot \mid G)\}.
+\end{equation}
+\myequation{Definizione formale della classe di equivalenza osservazionale distribuzionale di un grafo $G$.}
+\end{definition}
+
+L'insieme $\mathcal{E}(G)$ raccoglie quindi tutti i grafi che risultano indistinguibili dal punto di vista della distribuzione osservazionale del modello. Se $|\mathcal{E}(G)| = 1$, allora il grafo è identificabile; se invece $|\mathcal{E}(G)| > 1$, la ricostruzione è intrinsecamente ambigua, poiché esistono più strutture che spiegano esattamente gli stessi dati.
+
+\paragraph{Classe di equivalenza distribuzionale rilassata.}
+Dal punto di vista pratico, l'uguaglianza esatta tra distribuzioni può essere troppo restrittiva, soprattutto quando si lavora con campioni finiti oppure con approssimazioni numeriche della likelihood. Per questo motivo è utile introdurre anche una versione rilassata della definizione, basata su una soglia $\varepsilon > 0$ e su una distanza tra distribuzioni. Una scelta naturale è, ad esempio, la Jensen--Shannon divergence, introdotta in \colorBox[thesisAccent]{\cite{Lin1991} \citeauthor{Lin1991}}. Si definisce quindi
+\[
+\mathcal{E}_{\varepsilon}(G)
+=
+\{H \in \mathcal{G} : D(P(\cdot \mid H), P(\cdot \mid G)) \le \varepsilon\}.
+\]
+In questa forma, la classe di equivalenza distribuzionale rilassata raccoglie non solo i grafi esattamente indistinguibili, ma anche quelli che producono distribuzioni osservazionali quasi indistinguibili.
+
+L'\colorBox[thesisDark]{Algoritmo~\ref{alg:classi_equivalenza}} descrive formalmente il procedimento per la costruzione delle due classi di equivalenza.
+
+\begin{algorithm}[htbp]
+\caption{Costruzione delle classi di equivalenza distribuzionale}
+\label{alg:classi_equivalenza}
+\begin{algorithmic}[1]
+\Require Grafo di riferimento $G$, spazio dei candidati $\mathcal{G}$, tolleranza esatta $\tau$, tolleranza rilassata $\varepsilon$
+\Ensure Classe di equivalenza esatta $\mathcal{E}(G)$, classe di equivalenza rilassata $\mathcal{E}_{\varepsilon}(G)$
+\State Calcola la distribuzione delle maschere del riferimento: $P_G \gets P(\cdot \mid G)$
+\State Inizializza $\mathcal{E}(G) \gets \emptyset$
+\State Inizializza $\mathcal{E}_{\varepsilon}(G) \gets \emptyset$
+\For{ogni grafo candidato $H \in \mathcal{G}$}
+    \State Calcola la distribuzione delle maschere del candidato: $P_H \gets P(\cdot \mid H)$
+    \State Calcola la divergenza distribuzionale: $d \gets D(P_H, P_G)$
+    \If{$d \le \tau$}
+        \State $\mathcal{E}(G) \gets \mathcal{E}(G) \cup \{H\}$
+    \EndIf
+    \If{$d \le \varepsilon$}
+        \State $\mathcal{E}_{\varepsilon}(G) \gets \mathcal{E}_{\varepsilon}(G) \cup \{H\}$
+    \EndIf
+\EndFor
+\State \Return $\mathcal{E}(G)$, $\mathcal{E}_{\varepsilon}(G)$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Interpretazione.}
+La cardinalità $|\mathcal{E}(G)|$, oppure in pratica $|\mathcal{E}_{\varepsilon}(G)|$, costituisce una prima misura di ambiguità. Essa quantifica quanti grafi il modello non è in grado di distinguere a partire delle sole osservazioni disponibili. Tuttavia, questa quantità non è sufficiente da sola a descrivere la severità del problema: una classe equivalente potrebbe contenere molti grafi tra loro molto simili, oppure pochi grafi ma strutturalmente molto lontani dal grafo vero. Per questa ragione è utile introdurre anche misure che tengano conto della distanza strutturale tra i grafi appartenenti alla stessa classe.
+
+\bigskip
+\noindent
+
+\subsection{Ambiguità Strutturale}\label{subsec:ambiguita_strutturale}
+La sola cardinalità della classe di equivalenza osservazionale non informa direttamente su quanto i grafi indistinguibili possano differire dal punto di vista strutturale. Per rendere esplicito questo aspetto viene introdotta una misura di distanza tra grafi in \colorBox[thesisAccent]{\cite{Kitson2023} \citeauthor{Kitson2023}}, chiamata \emph{Structural Hamming Distance} (SHD). Dati due grafi $G$ e $H$ con lo stesso insieme di nodi, la SHD si definisce come:
+\begin{equation}\label{eq:shd}
+  \text{SHD}(G, H) = |E(G) \setminus E(H)| + |E(H) \setminus E(G)|
+\end{equation}
+\myequation{Definizione formale della Structural Hamming Distance (SHD) tra due grafi $G$ e $H$.}
+In altre parole, la SHD è il numero di archi che devono essere aggiunti o rimossi per trasformare $G$ in $H$, che è il parallelo della distanza di Hamming tra vettori binari, ma applicata a insiemi di archi invece che a sequenze di bit.
+
+A partire da questa distanza si possono definire diverse misure di ambiguità strutturale. 
+Una prima possibilità è considerare la distanza media tra \(G\) e i grafi della sua classe \(\varepsilon\)-equivalente:
+\begin{equation}\label{eq:ambiguita_media}
+A_{\mathrm{avg}}(G)
+=
+\frac{1}{|\mathcal{E}_{\varepsilon}(G)|}
+\sum_{H \in \mathcal{E}_{\varepsilon}(G)}
+\mathrm{SHD}(G,H).
+\end{equation}
+\myequation{Definizione formale dell'ambiguità strutturale media di un grafo $G$ rispetto alla sua classe di equivalenza distribuzionale rilassata $\mathcal{E}_{\varepsilon}(G)$.}
+Questa quantità misura quanto, in media, la struttura del grafo possa essere modificata senza alterare in modo significativo la distribuzione osservazionale.
+
+In alternativa, si può introdurre una misura di tipo pessimistico, definita come
+\begin{equation}\label{eq:ambiguita_massima}
+A_{\max}(G)
+=
+\max_{H \in \mathcal{E}_{\varepsilon}(G)}
+\mathrm{SHD}(G,H).
+\end{equation}
+\myequation{Definizione formale dell'ambiguità strutturale massima di un grafo $G$ rispetto alla sua classe di equivalenza distribuzionale rilassata $\mathcal{E}_{\varepsilon}(G)$.}
+Questa quantità rappresenta il massimo scarto strutturale compatibile con l'evidenza osservazionale.
+
+\paragraph{Interpretazione.}
+Se \(A_{\mathrm{avg}}(G)\) è piccolo, allora i grafi osservazionalmente equivalenti a \(G\) sono in media simili al grafo vero, e l'ambiguità è relativamente contenuta. 
+Se invece \(A_{\mathrm{avg}}(G)\) o \(A_{\max}(G)\) assumono valori elevati, significa che il modello non riesce a distinguere neppure tra grafi strutturalmente molto diversi. 
+In questo secondo caso il problema di ricostruzione risulta fortemente mal posto, poiché la stessa evidenza osservazionale è compatibile con configurazioni di dipendenza sensibilmente differenti.
+
+L'\colorBox[thesisDark]{Algoritmo~\ref{alg:ambiguita_strutturale}} descrive in pseudocodice il calcolo delle metriche di ambiguità strutturale (media e massima).
+
+\begin{algorithm}[htbp]
+\caption{Calcolo delle metriche di ambiguità strutturale}
+\label{alg:ambiguita_strutturale}
+\begin{algorithmic}[1]
+\Require Grafo di riferimento $G$, classe di equivalenza rilassata $\mathcal{E}_{\varepsilon}(G)$
+\Ensure Ambiguità strutturale media $A_{\mathrm{avg}}(G)$, ambiguità strutturale massima $A_{\max}(G)$
+\State Sia $N \gets |\mathcal{E}_{\varepsilon}(G)|$
+\State Inizializza la somma delle distanze strutturali: $S \gets 0$
+\State Inizializza la massima distanza strutturale: $M \gets 0$
+\For{ogni grafo $H \in \mathcal{E}_{\varepsilon}(G)$}
+    \State Calcola la distanza strutturale: $d_{\mathrm{shd}} \gets \mathrm{SHD}(G, H)$
+    \State Aggiorna la somma: $S \gets S + d_{\mathrm{shd}}$
+    \State Aggiorna il massimo: $M \gets \max(M, d_{\mathrm{shd}})$
+\EndFor
+\State Calcola l'ambiguità media: $A_{\mathrm{avg}}(G) \gets \frac{S}{N}$
+\State Calcola l'ambiguità massima: $A_{\max}(G) \gets M$
+\State \Return $A_{\mathrm{avg}}(G)$, $A_{\max}(G)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Ambiguità a Livello di Singolo Arco}\label{subsec:ambiguita_singolo_arco}
+
+Le misure introdotte finora descrivono l'ambiguità a livello globale di grafo.
+In molti casi, tuttavia, è utile analizzare il fenomeno con maggiore dettaglio, chiedendosi non solo se il grafo nel suo complesso sia identificabile, ma anche quali specifici archi risultino stabili o instabili rispetto alla classe di equivalenza osservazionale.
+Questa idea è affine alla nozione di \emph{posterior probability} di una \emph{structural feature}, come un arco diretto, di cui si parla in \colorBox[thesisAccent]{\cite{Koivisto2004} \citeauthor{Koivisto2004}}.
+
+A questo scopo, per una coppia ordinata di nodi \((i,j)\), si può definire la frequenza con cui l'arco \(i \to j\) compare nei grafi appartenenti alla classe \(\varepsilon\)-equivalente di \(G\):
+\begin{equation}\label{eq:frequenza_arco}
+\alpha_{ij}(G)
+=
+\frac{1}{|\mathcal{E}_{\varepsilon}(G)|}
+\sum_{H \in \mathcal{E}_{\varepsilon}(G)}
+\mathbf{1}\big[(i,j)\in E(H)\big].
+\end{equation}
+\myequation{Definizione formale della frequenza di un arco $(i,j)$ nella classe di equivalenza distribuzionale rilassata $\mathcal{E}_{\varepsilon}(G)$.}
+La quantità \(\alpha_{ij}(G)\) assume valori compresi tra \(0\) e \(1\) e può essere interpretata come un indice di \textbf{stabilità osservazionale} dell'arco.
+
+\paragraph{Interpretazione.}
+Se \(\alpha_{ij}(G)\approx 1\), l'arco compare in quasi tutti i grafi osservazionalmente compatibili e può quindi essere considerato fortemente supportato dai dati.
+Se \(\alpha_{ij}(G)\approx 0\), l'arco risulta quasi sempre assente e la sua presenza nel grafo vero non è sostenuta dall'evidenza osservazionale.
+Valori intermedi, in particolare vicini a \(1/2\), indicano invece archi fortemente ambigui, la cui presenza o assenza non è determinabile in modo affidabile a partire dalle sole maschere osservate.
+
+Questa misura è particolarmente utile nel contesto dei grafi di dipendenza, poiché consente di distinguere tra archi essenziali e archi ridondanti.
+In molti casi, infatti, i dati identificano bene le relazioni di precedenza minime, mentre risultano poco informativi rispetto agli archi transitivi, che possono essere aggiunti o rimossi senza modificare in modo apprezzabile la distribuzione osservazionale del modello.
+
+L'\colorBox[thesisDark]{Algoritmo~\ref{alg:stabilita_arco}} descrive in pseudocodice il calcolo della frequenza di ciascun arco all'interno della classe di equivalenza rilassata.
+
+\begin{algorithm}[htbp]
+\caption{Calcolo della stabilità a livello di singolo arco}
+\label{alg:stabilita_arco}
+\begin{algorithmic}[1]
+\Require Grafo di riferimento $G$, classe di equivalenza rilassata $\mathcal{E}_{\varepsilon}(G)$
+\Ensure Matrice di stabilità $\alpha_{ij}(G)$ per ogni coppia di nodi $(i,j)$
+\State Sia $N \gets |\mathcal{E}_{\varepsilon}(G)|$
+\State Inizializza i contatori: $c_{ij} \gets 0$ per ogni coppia $(i,j)$ con $i \neq j$
+\For{ogni grafo $H \in \mathcal{E}_{\varepsilon}(G)$}
+    \For{ogni arco $(i,j) \in E(H)$}
+        \State Aggiorna il contatore: $c_{ij} \gets c_{ij} + 1$
+    \EndFor
+\EndFor
+\For{ogni coppia $(i,j)$ con $i \neq j$}
+    \State Calcola la frequenza: $\alpha_{ij}(G) \gets \frac{c_{ij}}{N}$
+\EndFor
+\State \Return $\alpha_{ij}(G)$ per ogni coppia $(i,j)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Distinguibilità Distribuzionale Minima}\label{subsec:distinguibilita_distribuzionale}
+
+Un'ulteriore prospettiva consiste nel chiedersi quanto sia facile, dal punto di vista della distribuzione osservazionale, distinguere il grafo vero da altri grafi strutturalmente diversi.
+A questo scopo si introduce la \textbf{distinguibilità distribuzionale minima}, definita come
+\begin{equation}\label{eq:delta_s}
+\Delta_s(G)
+=
+\min_{H:\,\mathrm{SHD}(G,H)\ge s}
+D(P(\cdot \mid G), P(\cdot \mid H)),
+\end{equation}
+\myequation{Definizione formale della distinguibilità distribuzionale minima $\Delta_s(G)$ per una soglia strutturale $s$.}
+dove \(s > 0\) rappresenta una soglia minima di differenza strutturale e \(D\) è una distanza tra distribuzioni, ad esempio la Jensen--Shannon divergence, introdotta in \colorBox[thesisAccent]{\cite{Lin1991} \citeauthor{Lin1991}}.
+
+Questa quantità misura la minima distanza distribuzionale tra il grafo \(G\) e tutti i grafi che si trovano ad almeno \(s\) unità di SHD da esso.
+In altri termini, essa quantifica quanto il modello osservazionale riesca a separare il grafo vero da grafi strutturalmente non banali.
+
+\paragraph{Interpretazione.}
+Se \(\Delta_s(G)\) è grande, allora ogni grafo sufficientemente lontano da \(G\) risulta anche ben separato dal punto di vista distribuzionale, e il problema di ricostruzione è relativamente ben condizionato.
+Se invece \(\Delta_s(G)\) è piccolo, o addirittura nullo, significa che esistono grafi strutturalmente molto diversi da \(G\) ma osservazionalmente quasi indistinguibili.
+In questo caso la massimizzazione della likelihood non può, da sola, garantire il recupero della struttura originale.
+
+La quantità \(\Delta_s(G)\) è quindi particolarmente utile per distinguere due situazioni diverse:
+\begin{itemize}
+    \item un fallimento dovuto a limiti dell'algoritmo di ottimizzazione o a una scarsa qualità della stima;
+    \item un fallimento intrinseco, dovuto al fatto che i dati non contengono informazione sufficiente per separare grafi strutturalmente lontani.
+\end{itemize}
+
+L'\colorBox[thesisDark]{Algoritmo~\ref{alg:delta_s}} descrive in pseudocodice il calcolo della distinguibilità distribuzionale minima per un insieme di soglie strutturali.
+
+\begin{algorithm}[htbp]
+\caption{Calcolo della distinguibilità distribuzionale minima $\Delta_s$}
+\label{alg:delta_s}
+\begin{algorithmic}[1]
+\Require Grafo di riferimento $G$, spazio dei candidati $\mathcal{G}$, soglie strutturali $\{s_1, \dots, s_k\}$
+\Ensure Valori $\Delta_{s_1}(G), \dots, \Delta_{s_k}(G)$
+\State Calcola la distribuzione del riferimento: $P_G \gets P(\cdot \mid G)$
+\For{ogni soglia $s \in \{s_1, \dots, s_k\}$}
+    \State Inizializza: $\Delta_s \gets +\infty$
+    \For{ogni grafo candidato $H \in \mathcal{G}$}
+        \State Calcola la distanza strutturale: $d_{\mathrm{shd}} \gets \mathrm{SHD}(G, H)$
+        \If{$d_{\mathrm{shd}} \ge s$}
+            \State Calcola la distanza distribuzionale: $d \gets D(P(\cdot \mid H), P_G)$
+            \State Aggiorna il minimo: $\Delta_s \gets \min(\Delta_s, d)$
+        \EndIf
+    \EndFor
+\EndFor
+\State \Return $\Delta_{s_1}(G), \dots, \Delta_{s_k}(G)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection*{Esempio: un Ordinamento Topologico con Cinque Nodi}\label{subsec:esempio_cinque_nodi}
+
+Per illustrare concretamente le misure introdotte, si consideri un grafo su cinque nodi con unico ordinamento topologico $v_1 \prec v_2 \prec v_3 \prec v_4 \prec v_5$.
+I quattro archi consecutivi $v_i \to v_{i+1}$ sono necessari per preservare l'ordine e compaiono in tutti i grafi equivalenti ($\alpha_{i,i+1} = 1$), mentre i sei archi transitivi $v_i \to v_j$ con $j \ge i+2$ possono essere scelti liberamente, dando luogo a $|\mathcal{E}(G)| = 2^6 = 64$ grafi osservazionalmente indistinguibili, ciascuno dei quali contiene ogni arco transitivo con frequenza $\alpha_{ij} = 1/2$.
+La \colorBox[thesisDark]{Figura~\ref{fig:esempio_cinque_nodi}} mostra la riduzione transitiva e la chiusura transitiva a confronto, con un riepilogo dei valori di stabilità per arco.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    event/.style={circle, draw=thesisAccent, fill=thesisLight, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    arrow_ess/.style={-Stealth, thick, thesisPrimary},
+    arrow_trans/.style={-Stealth, dashed, thick, thesisAccent},
+    graph_label/.style={font=\normalsize\bfseries, text=thesisDark},
+    legend_stable/.style={font=\small, text=thesisPrimary},
+    legend_ambig/.style={font=\small, text=thesisAccent}
+  ]
+
+    % === Riduzione Transitiva (sinistra) ===
+    \begin{scope}[shift={(0,0)}]
+      \node[event] (A1) at (0, 0)   {$v_1$};
+      \node[event] (A2) at (2, 0)   {$v_2$};
+      \node[event] (A3) at (4, 0)   {$v_3$};
+      \node[event] (A4) at (6, 0)   {$v_4$};
+      \node[event] (A5) at (8, 0)   {$v_5$};
+
+      \draw[arrow_ess] (A1) -- (A2);
+      \draw[arrow_ess] (A2) -- (A3);
+      \draw[arrow_ess] (A3) -- (A4);
+      \draw[arrow_ess] (A4) -- (A5);
+
+      \node[graph_label] at (4, -1.0) {Riduzione Transitiva $\text{TR}(G)$};
+      \node[legend_stable] at (4, -1.5) {4 archi essenziali — $\alpha = 1$};
+    \end{scope}
+
+    % === Chiusura Transitiva (destra) ===
+    \begin{scope}[shift={(11,0)}]
+      \node[event] (B1) at (0, 0)   {$v_1$};
+      \node[event] (B2) at (2, 0)   {$v_2$};
+      \node[event] (B3) at (4, 0)   {$v_3$};
+      \node[event] (B4) at (6, 0)   {$v_4$};
+      \node[event] (B5) at (8, 0)   {$v_5$};
+
+      % Archi essenziali
+      \draw[arrow_ess] (B1) -- (B2);
+      \draw[arrow_ess] (B2) -- (B3);
+      \draw[arrow_ess] (B3) -- (B4);
+      \draw[arrow_ess] (B4) -- (B5);
+
+      % Archi transitivi — salto di 2 (sopra, curvatura bassa)
+      \draw[arrow_trans] (B1) to[out=35, in=145] (B3);
+      \draw[arrow_trans] (B2) to[out=35, in=145] (B4);
+      \draw[arrow_trans] (B3) to[out=35, in=145] (B5);
+
+      % Archi transitivi — salto di 3 (sopra, curvatura media)
+      \draw[arrow_trans] (B1) to[out=50, in=130] (B4);
+      \draw[arrow_trans] (B2) to[out=50, in=130] (B5);
+
+      % Arco transitivo — salto di 4 (sopra, curvatura alta)
+      \draw[arrow_trans] (B1) to[out=60, in=120] (B5);
+
+      \node[graph_label] at (4, -1.0) {Chiusura Transitiva $\text{TC}(G)$};
+      \node[legend_ambig] at (4, -1.5) {+ 6 archi transitivi — $\alpha = 1/2$};
+    \end{scope}
+
+  \end{tikzpicture}%
+  }
+  \caption{Esempio su cinque nodi con ordinamento unico $v_1 \prec \cdots \prec v_5$. A sinistra la riduzione transitiva $\text{TR}(G)$ con i soli archi essenziali ($\alpha=1$); a destra la chiusura transitiva $\text{TC}(G)$ con tutti i sei archi transitivi ($\alpha=1/2$, in tratteggio bordeaux). La classe di equivalenza osservazionale contiene $|\mathcal{E}(G)| = 2^6 = 64$ grafi.}
+  \label{fig:esempio_cinque_nodi}
+\end{figure}

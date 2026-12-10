@@ -1,0 +1,598 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Estrazione ed Inferenza di Ordini}\label{cap:estrazione_ordini}
+
+\lettrine{N}{el} capitolo precedente si è mostrato come definire ed ottimizzare le matrici continue $S$ (per l'ordine temporale) e $Z$ (per le dipendenze strutturali) in modo differenziabile. Tuttavia, l'obiettivo finale del problema, formalizzato nel Capitolo 2, non si limita alla definizione di pesi continui, bensì consiste nell'inferire le strutture discrete corrispondenti: l'ordine cronologico degli eventi e il DAG latente sottostante.
+
+Questo capitolo illustra come tradurre i parametri continui appresi in ordinamenti e grafi discreti utilizzabili per i task a valle (downstream tasks) o per l'interpretazione del dominio, discutendo l'estrazione dell'ordine totale, il campionamento delle sequenze ed il calcolo della varianza posizionale. Successivamente, si mostrerà come discretizzare la matrice di adiacenza del grafo $Z$ tramite binarizzazione e riduzione transitiva per ricavare il DAG finale. Infine, viene descritta la stima adattiva della temperatura di inferenza, necessaria a regolare la stabilità dei campioni.
+
+\section{Ordine Totale ed Incertezza Posizionale}\label{sec:ottimizzazione-ordine-totale}
+L'approccio descritto nelle sezioni precedenti consente di apprendere un \textbf{ordinamento totale}. Per ordinamento totale si intende una permutazione $\pi \in \mathcal{P}_n$ (l'insieme degli ordinamenti topologici del grafo) che stabilisce un ordine completo tra tutti i nodi, senza parallelismi o cicli. Al termine dell'ottimizzazione, la matrice di score $S$ codifica una distribuzione sugli ordinamenti latenti dei nodi, che abbiamo chiamato G.S. nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-gumbel-sinkhorn-dist}}. Da questa distribuzione è possibile estrarre:
+\begin{itemize}
+  \item L'\textbf{ordine totale} $\hat{\pi}$, corrispondente alla permutazione discreta che massimizza la surrogate likelihood $\tilde{P}(x \mid S)$ per un dato campione $x$.
+  \item La \textbf{varianza posizionale} (ambiguità) $\text{Pr}(\text{pos}(i) = p)$, una rappresentazione dell'incertezza dell'ordine, che cattura la cardinalità della classe di equivalenza osservazionale (spiegata nella \colorBox[thesisDark]{Sezione \ref{sec:misure_ambiguita}}).
+  \item Il \textbf{DAG} $\hat{G}$, ottenuto dalla binarizzazione della matrice di adiacenza $Z$ ottimizzata, che rappresenta le dipendenze causali tra i nodi. 
+\end{itemize}
+
+\subsection{Varianza Posizionale}\label{subsec:ottimizzazione-ambiguita}
+Data la matrice di score $S$ ed una temperatura di \textbf{inferenza} $\tau_{\text{inf}}$, si campionano $N$ permutazioni morbide
+\[
+P^{(1)}, \dots, P^{(N)} \overset{\text{i.i.d.}}{\sim} \mathrm{G.S.}(S, \tau_{\text{inf}}),
+\]
+e si calcola la \emph{matrice posizionale media}
+\begin{equation}\label{eq:positional-variance}
+  \bar{P} = \frac{1}{N} \sum_{i=1}^N P^{(s)} \in [0, 1]^{n \times n}, \quad \bar{P}_{ip} \approx \text{Pr}(\text{pos}(i) = p)
+\end{equation}
+\myequation{Varianza posizionale.}
+
+L'intera matrice $\bar{P}$ contiene un'informazione più ricca rispetto ad un singolo ordinamento puntuale: rivela quanta incertezza la distribuzione su ordinamenti distribuisce sulle posizioni alternative. Per il nodo $i$, una riga $\bar{P}_i$ concentrata su una sola colonna indica posizione certa, mentre una riga distribuita su più colonne adiacenti indica ambiguità posizionale.
+
+\begin{figure}[H]
+  \centering
+  \resizebox{0.8\textwidth}{!}{%
+    \begin{tikzpicture}[
+      gridcell/.style={rectangle, draw=thesisSecondary!40, minimum size=1.0cm, outer sep=0pt, font=\small},
+      labelstyle/.style={font=\scriptsize\bfseries, text=thesisDark},
+      title/.style={font=\small\bfseries, text=thesisDark}
+    ]
+
+      % LEFT MATRIX - Low Ambiguity
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (1.5, 2.2) {Bassa Ambiguità (Ordine Certo)};
+        
+        % Col headers
+        \node[labelstyle] at (0.5, 1.35) {pos 1};
+        \node[labelstyle] at (1.5, 1.35) {pos 2};
+        \node[labelstyle] at (2.5, 1.35) {pos 3};
+        
+        % Row headers
+        \node[labelstyle, anchor=east] at (-0.2, 0.5) {Nodo A};
+        \node[labelstyle, anchor=east] at (-0.2, -0.5) {Nodo B};
+        \node[labelstyle, anchor=east] at (-0.2, -1.5) {Nodo C};
+        
+        % Cells
+        \node[gridcell, fill=thesisAccent!95, text=white] at (0.5, 0.5) {0.98};
+        \node[gridcell, fill=thesisAccent!2] at (1.5, 0.5) {0.01};
+        \node[gridcell, fill=thesisAccent!2] at (2.5, 0.5) {0.01};
+        
+        \node[gridcell, fill=thesisAccent!3] at (0.5, -0.5) {0.02};
+        \node[gridcell, fill=thesisAccent!90, text=white] at (1.5, -0.5) {0.93};
+        \node[gridcell, fill=thesisAccent!5] at (2.5, -0.5) {0.05};
+        
+        \node[gridcell, fill=thesisAccent!0] at (0.5, -1.5) {0.00};
+        \node[gridcell, fill=thesisAccent!6] at (1.5, -1.5) {0.06};
+        \node[gridcell, fill=thesisAccent!94, text=white] at (2.5, -1.5) {0.94};
+      \end{scope}
+
+      % RIGHT MATRIX - High Ambiguity
+      \begin{scope}[shift={(7.5,0)}]
+        \node[title] at (1.5, 2.2) {Alta Ambiguità (Ordine Ambiguo)};
+        
+        % Col headers
+        \node[labelstyle] at (0.5, 1.35) {pos 1};
+        \node[labelstyle] at (1.5, 1.35) {pos 2};
+        \node[labelstyle] at (2.5, 1.35) {pos 3};
+        
+        % Row headers
+        \node[labelstyle, anchor=east] at (-0.2, 0.5) {Nodo A};
+        \node[labelstyle, anchor=east] at (-0.2, -0.5) {Nodo B};
+        \node[labelstyle, anchor=east] at (-0.2, -1.5) {Nodo C};
+        
+        % Cells
+        \node[gridcell, fill=thesisAccent!96, text=white] at (0.5, 0.5) {0.97};
+        \node[gridcell, fill=thesisAccent!2] at (1.5, 0.5) {0.02};
+        \node[gridcell, fill=thesisAccent!1] at (2.5, 0.5) {0.01};
+        
+        \node[gridcell, fill=thesisAccent!2] at (0.5, -0.5) {0.02};
+        \node[gridcell, fill=thesisAccent!46, text=white] at (1.5, -0.5) {0.48};
+        \node[gridcell, fill=thesisAccent!48, text=white] at (2.5, -0.5) {0.50};
+        
+        \node[gridcell, fill=thesisAccent!1] at (0.5, -1.5) {0.01};
+        \node[gridcell, fill=thesisAccent!50, text=white] at (1.5, -1.5) {0.50};
+        \node[gridcell, fill=thesisAccent!47, text=white] at (2.5, -1.5) {0.49};
+      \end{scope}
+
+    \end{tikzpicture}%
+  }
+  \caption{Visualizzazione della varianza posizionale $\bar{P}$ per tre nodi. A sinistra, bassa ambiguità con ordine sequenziale ben definito ($A \prec B \prec C$). A destra, alta ambiguità: il nodo $A$ occupa stabilmente la prima posizione, mentre i nodi $B$ e $C$ hanno probabilità simile ($\approx 0.5$) per la seconda e terza posizione, indicando indistinguibilità osservazionale tra i due.}
+  \label{fig:varianza_posizionale_confronto}
+\end{figure}
+
+\subsection{Estrazione dell'Ordine Totale}\label{subsec:ottimizzazione-estrazione-ordine-totale}
+\begin{definition}[Ordine Totale]\label{def:ordine-totale}
+  Si definisce la \emph{posizione attesa} del nodo $i$ come $\mathbb{E}[\text{pos(i)} \mid S] = \sum_p p \bar{P}_{ip}$, dove $\bar{P}$ è la matrice posizionale media calcolata nell'equazione~\eqref{eq:positional-variance}, e si ricava un singolo ordine totale $\hat{\pi}$ ordinando i nodi in base alla loro posizione attesa:
+  \begin{equation}\label{eq:total-order}
+    \hat{\pi} = \text{argsort}_i \mathbb{E}[\text{pos(i)} \mid S].
+  \end{equation}
+  \myequation{Estrazione dell'ordine totale.}
+  dove $\text{argsort}_i$ restituisce l'ordinamento dei nodi in base ai valori della posizione attesa. L'ordine totale $\hat{\pi}$ rappresenta la permutazione discreta che massimizza la surrogate likelihood $\tilde{P}(x \mid S)$ per un dato campione $x$.
+\end{definition}
+
+L'ordinamento totale $\hat{\pi}$ ricavato è l'analogo \textbf{differenziabile} dell'ordinamento caratteristico di \colorBox[thesisAccent]{\cite{fonteijn2012event} \citeauthor{fonteijn2012event}}: esso rappresenta la sequenza di eventi più probabile secondo il modello, ma non cattura l'incertezza dell'ordine. In questo caso, la stima \emph{MAP MCMC}\footnote{Maximum A Posteriori Markov Chain Monte Carlo} è sostituita dalla media Monte Carlo dei campioni Gumbel-Sinkhorn.
+
+Il procedimento completo per l'estrazione dell'ordine totale atteso e della varianza posizionale a partire dalla matrice di score $S$ appresa è riassunto nell'\colorBox[thesisDark]{Algoritmo~\ref{alg:estrazione_ordine}}.
+
+\begin{algorithm}[H]
+\caption{Estrazione dell'ordine totale atteso}
+\label{alg:estrazione_ordine}
+\begin{algorithmic}[1]
+\Require matrice di score $S \in \mathbb{R}^{n \times n}$, temperatura di inferenza $\tau_{\text{inf}}$, numero di campioni Monte Carlo $N$
+\Ensure ordine totale stimato $\hat{\pi}$, matrice posizionale media $\bar{P}$
+\State Campiona $N$ permutazioni morbide $P^{(1)}, \dots, P^{(N)} \sim \mathrm{G.S.}(S, \tau_{\text{inf}})$
+\State Calcola la matrice posizionale media: $\bar{P} \gets \frac{1}{N} \sum_{s=1}^N P^{(s)}$
+\For{ogni nodo $i \in \{1, \dots, n\}$}
+    \State Calcola la posizione attesa: $\mathbb{E}[\text{pos}(i)] \gets \sum_{p=0}^{n-1} p \cdot \bar{P}_{i,p}$
+\EndFor
+\State Ordina i nodi in base a $\mathbb{E}[\text{pos}(i)]$ in ordine crescente per ottenere l'ordine totale: $\hat{\pi} \gets \text{argsort}_i \mathbb{E}[\text{pos}(i)]$
+\State \Return $\hat{\pi}$, $\bar{P}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.75\textwidth}{!}{%
+    \begin{tikzpicture}[
+      box/.style={draw=thesisSecondary, fill=thesisLight, rounded corners=4pt, thick, align=center, font=\small, minimum width=2.5cm, minimum height=0.8cm},
+      boxAccent/.style={draw=thesisAccent, fill=thesisAccent!8, rounded corners=4pt, very thick, align=center, font=\small, minimum width=2.5cm, minimum height=0.8cm},
+      circleNode/.style={circle, draw=thesisSecondary, fill=white, thick, minimum size=0.8cm, font=\small},
+      arrow/.style={-stealth, thick, thesisPrimary},
+      backArrow/.style={-stealth, dashed, thick, thesisAccent},
+      title/.style={font=\bfseries\small, text=thesisDark},
+      container/.style={draw=thesisSecondary!40, dashed, rounded corners=8pt, inner sep=10pt}
+    ]
+
+      % LEFT CONTAINER (a) - Addestramento
+      \node[boxAccent] (S_train) at (0, 7.5) {Score $S$};
+      \node[box] (G_train) at (4.0, 7.5) {Rumore $G$};
+      
+      \node[circleNode] (plus) at (0, 6.0) {$+$};
+      \node[box] (tau) at (0, 4.5) {Scala\\ $\cdot 1/\tau$};
+      \node[box] (sinkhorn) at (0, 3.0) {Sinkhorn\\ $\mathcal{S}(\cdot)$};
+      \node[boxAccent] (P_train) at (0, 1.5) {Permutazione\\ morbida $P^{(s)}$};
+      
+      \node[box] (vk) at (4.0, 1.5) {Vettore\\ gradino $v_k$};
+      \node[circleNode] (times) at (0, 0.0) {$\cdot$};
+      
+      \node[box] (bce) at (0, -1.5) {Matching BCE\\ con dati $x$};
+      \node[boxAccent] (J_S) at (0, -3.0) {Costo $J(S)$};
+
+      % Flow connections (Forward)
+      \draw[arrow] (S_train) -- (plus);
+      \draw[arrow] (G_train) |- (plus);
+      \draw[arrow] (plus) -- (tau);
+      \draw[arrow] (tau) -- (sinkhorn);
+      \draw[arrow] (sinkhorn) -- (P_train);
+      \draw[arrow] (P_train) -- (times);
+      \draw[arrow] (vk) |- (times);
+      \draw[arrow] (times) -- (bce);
+      \draw[arrow] (bce) -- (J_S);
+
+      % Container (a)
+      \node[container, fit=(S_train) (G_train) (J_S) (vk) (plus) (times) (bce)] (box_a) {};
+      \node[title, align=center, anchor=south] at (2.0, 8.3) {(a) Learning};
+
+      % RIGHT CONTAINER (b) - Inferenza
+      \begin{scope}[shift={(9.5,0)}]
+        \node[boxAccent] (S_inf) at (0, 7.5) {Score $S$\\ (ottimizzato)};
+        \node[box] (gumbel_inf) at (0, 5.0) {Campionamento\\ $N$ campioni $\mathrm{G.S.}$};
+        \node[boxAccent] (P_bar) at (0, 2.5) {Matrice media\\ $\bar{P}_{ip} \approx \text{Pr}(\text{pos}(i)=p)$};
+        \node[box] (expected_pos) at (0, 0.0) {Posizione attesa\\ $\mathbb{E}[\text{pos}(i)] = \sum_p p \bar{P}_{ip}$};
+        \node[boxAccent] (argsort) at (0, -2.5) {Ordinamento\\ $\hat{\pi} = \text{argsort}_i \mathbb{E}[\text{pos}(i)]$};
+
+        \draw[arrow] (S_inf) -- (gumbel_inf);
+        \draw[arrow] (gumbel_inf) -- (P_bar);
+        \draw[arrow] (P_bar) -- (expected_pos);
+        \draw[arrow] (expected_pos) -- (argsort);
+
+        \node[container, fit=(S_inf) (gumbel_inf) (P_bar) (expected_pos) (argsort)] (box_b) {};
+        \node[title, align=center, anchor=south] at (0, 8.3) {(b) Inferenza};
+      \end{scope}
+
+    \end{tikzpicture}%
+  }
+  \caption{Fasi del modello Gumbel-Sinkhorn. (a) Addestramento: calcolo del prefisso morbido da $S$ e ottimizzazione della surrogate loss $J(S)$. (b) Inferenza: estrazione della matrice posizionale media $\bar{P}$ e dell'ordinamento totale finale $\hat{\pi}$.}
+  \label{fig:pipeline_gumbel_sinkhorn}
+\end{figure}
+
+
+\section{Estrazione dell'Ordine Parziale}\label{sec:estrazione-ordine-parziale}
+
+\begin{definition}[Ordine Parziale]\label{def:ordine-parziale}
+  Un \emph{ordine parziale} (nello specifico, un ordine parziale stretto) su un insieme di nodi $\hat{V}$ è una relazione binaria $\prec$ irriflessiva\footnote{Un elemento $i$ non è in relazione con se stesso.}, asimmetrica\footnote{Se $i \prec j$, allora $j \not\prec i$.} e transitiva\footnote{Se $i \prec j$ e $j \prec k$, allora $i \prec k$.}. In questo contesto, l'ordine parziale viene rappresentato strutturalmente da un Grafo Diretto Aciclico (DAG) $\hat{G} = (\hat{V}, \hat{E})$, dove l'insieme degli archi diretti $\hat{E}$ codifica le dipendenze causali tra gli eventi. Un cammino orientato da un nodo $i$ a un nodo $j$ implica che l'evento $i$ deve necessariamente precedere l'evento $j$ ($i \prec j$). L'assenza di un cammino in entrambe le direzioni tra due nodi indica, invece, un'indipendenza posizionale, permettendo ai due eventi di verificarsi in parallelo o in un ordine ambiguo.
+\end{definition}
+
+Come formalizzato dalla \colorBox[thesisDark]{Definizione~\ref{def:ordine-parziale}}, l'ordine parziale latente ricercato dal nostro modello è rappresentato dal DAG $\hat{G}$. La matrice di adiacenza $Z$ (introdotta nella \colorBox[thesisDark]{Sezione \ref{sec:ottimizzazione-tgml}}) ottimizzata durante il training contiene valori continui che rappresentano la probabilità normalizzata di un arco $i \to j$. Per ottenere un DAG discreto si deve però prima estrarre delle sequenze dalla matrice $S$ e poi binarizzare gli archi di $Z$ tagliando quelli "deboli" secondo una soglia di inferenza.
+
+\section{Passaggio da Sinkhorn a TGML}\label{sec:campionamento-sequenze}
+Nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-surrogate-likelihood-parametri}} viene introdotta una matrice di score $S$, i cui coefficienti codificano la propensione del nodo $i$ a precedere il nodo $j$, creando così delle "sequenze". Il framework \emph{TGML} (discusso in \colorBox[thesisDark]{Sezione \ref{sec:ottimizzazione-tgml}}) richiede come input delle sequenze discrete per l'ottimizzazione della matrice $Z$. 
+
+Si procede quindi, dalla matrice di score ottimizzata $S$, a campionano $N'$ permutazioni quasi-discrete utilizzando una temperatura di inferenza $\tau_{\mathrm{inf}} \ll \tau_{\mathrm{train}}$, sufficientemente piccola da rendere i campioni prossimi a permutazioni discrete:
+\[
+P^{(1)}, \dots, P^{(N')} \overset{\mathrm{i.i.d.}}{\sim} \mathrm{G.S.}(S,\, \tau_{\mathrm{inf}}).
+\]
+Da ogni campione $P^{(i)}$ si estrae la sequenza discreta corrispondente applicando un argmax per riga: la posizione assegnata al nodo $j$ nella sequenza $i$-esima è
+\begin{equation}\label{eq:argmax-sequenza}
+\sigma^{(i)}_j = \arg\max_{\ell \in \{1,\dots,n\}} P^{(i)}_{j\ell}.
+\end{equation}
+\myequation{Argmax per sequenza discreta}
+Le $N'$ sequenze così ottenute formano l'insieme
+\[
+\Pi = \bigl\{\pi^{(1)}, \dots, \pi^{(N')}\bigr\},
+\]
+dove $\pi^{(k)}$ è la permutazione corrispondente alla sequenza $k$-esima, ottenuta ordinando i nodi secondo i valori $\sigma^{(k)}_j$. Questo insieme costituisce il ponte tra il modello Gumbel-Sinkhorn - che opera su maschere binarie tramite prefissi morbidi - e il framework TGML, che richiede sequenze discrete come input per l'ottimizzazione della score matrix $Z$.
+
+\paragraph{Esempio.}
+Supponiamo $n=3$ e che dopo l'ottimizzazione di $S$ la distribuzione Gumbel-Sinkhorn con $\tau_{\mathrm{inf}}$ piccolo produca questo campione $P^{(1)}$:
+\[
+P^{(1)}=
+\begin{pmatrix}
+0.95 & 0.04 & 0.01 \\
+0.03 & 0.07 & 0.90 \\
+0.02 & 0.89 & 0.09
+\end{pmatrix}
+\]
+dove le righe sono i nodi $(A, B, C)$ e le colonne sono le posizioni $(1, 2, 3)$. L'entry $P^{(1)}_{j \ell}$ si legge come la probabilità che il nodo $j$ occupi la posizione $\ell$.
+\begin{description}
+  \item[Step 1] - argmax per riga:
+    \[
+    \sigma_{A}^{(1)} = \argmax_{\ell} P^{(1)}_{A,\ell} = \argmax(0.95, 0.04, 0.01) = 1
+    \]
+    \[
+    \sigma_{B}^{(1)} = \argmax_{\ell} P^{(1)}_{B,\ell} = \argmax(0.03, 0.07, 0.90) = 3
+    \]
+    \[
+    \sigma_{C}^{(1)} = \argmax_{\ell} P^{(1)}_{C,\ell} = \argmax(0.02, 0.89, 0.09) = 2
+    \]
+  \item[Step 2] - ordinamento dei nodi secondo $\sigma$:
+    \[
+    \sigma^{(1)} = (1, 3, 2) \implies \pi^{(1)} = (A, C, B).
+    \]
+    Questo è un ordinamento topologico discreto campionando da $S$, che sarà utilizzato come input per l'ottimizzazione di $Z$ tramite TGML.
+\end{description}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.9\textwidth}{!}{%
+    \begin{tikzpicture}[
+      gridcell/.style={rectangle, draw=thesisSecondary!40, minimum size=1.0cm, outer sep=0pt, font=\small},
+      labelstyle/.style={font=\scriptsize\bfseries, text=thesisDark},
+      title/.style={font=\small\bfseries, text=thesisDark},
+      arrow/.style={-stealth, thick, thesisPrimary},
+      seqbox/.style={rectangle, draw=thesisAccent, fill=thesisAccent!10, rounded corners=3pt, minimum width=1.5cm, minimum height=0.8cm, font=\small\bfseries, align=center}
+    ]
+
+      % Matrix P
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (1.5, 2.2) {Matrice $P^{(1)}$ (Quasi-discreta)};
+        
+        % Col headers
+        \node[labelstyle] at (0.5, 1.35) {pos 1};
+        \node[labelstyle] at (1.5, 1.35) {pos 2};
+        \node[labelstyle] at (2.5, 1.35) {pos 3};
+        
+        % Row headers
+        \node[labelstyle, anchor=east] at (-0.2, 0.5) {Nodo A};
+        \node[labelstyle, anchor=east] at (-0.2, -0.5) {Nodo B};
+        \node[labelstyle, anchor=east] at (-0.2, -1.5) {Nodo C};
+        
+        % Cells
+        \node[gridcell, fill=thesisAccent!95, text=white] (A1) at (0.5, 0.5) {0.95};
+        \node[gridcell, fill=thesisAccent!4] at (1.5, 0.5) {0.04};
+        \node[gridcell, fill=thesisAccent!1] at (2.5, 0.5) {0.01};
+        
+        \node[gridcell, fill=thesisAccent!3] at (0.5, -0.5) {0.03};
+        \node[gridcell, fill=thesisAccent!7] at (1.5, -0.5) {0.07};
+        \node[gridcell, fill=thesisAccent!90, text=white] (B3) at (2.5, -0.5) {0.90};
+        
+        \node[gridcell, fill=thesisAccent!2] at (0.5, -1.5) {0.02};
+        \node[gridcell, fill=thesisAccent!89, text=white] (C2) at (1.5, -1.5) {0.89};
+        \node[gridcell, fill=thesisAccent!9] at (2.5, -1.5) {0.09};
+        
+        % Highlight borders for argmax
+        \draw[very thick, thesisPrimary, rounded corners=2pt] (A1.south west) rectangle (A1.north east);
+        \draw[very thick, thesisPrimary, rounded corners=2pt] (B3.south west) rectangle (B3.north east);
+        \draw[very thick, thesisPrimary, rounded corners=2pt] (C2.south west) rectangle (C2.north east);
+      \end{scope}
+
+      \node[font=\small\bfseries, text=thesisPrimary, align=center] at (4.5, 0) {Argmax\\ per riga\\ $\longrightarrow$};
+
+      % Sequence
+      \begin{scope}[shift={(6.5, 0)}]
+        \node[title] at (1.7, 2.2) {Sequenza Discreta $\pi^{(1)}$};
+        
+        \node[seqbox] (seq1) at (0, 0) {A};
+        \node[seqbox] (seq2) at (1.7, 0) {C};
+        \node[seqbox] (seq3) at (3.4, 0) {B};
+
+        \draw[arrow, thesisSecondary] (seq1) -- (seq2);
+        \draw[arrow, thesisSecondary] (seq2) -- (seq3);
+
+        \node[font=\scriptsize, text=thesisDark, above=0.1cm of seq1] {Posizione 1};
+        \node[font=\scriptsize, text=thesisDark, above=0.1cm of seq2] {Posizione 2};
+        \node[font=\scriptsize, text=thesisDark, above=0.1cm of seq3] {Posizione 3};
+      \end{scope}
+
+    \end{tikzpicture}%
+  }
+  \caption{Estrazione di una sequenza discreta da un campione Gumbel-Sinkhorn a bassa temperatura. Tramite l'operatore di \texttt{argmax} per riga, ogni nodo viene assegnato in modo esclusivo alla posizione con probabilità massima.}
+  \label{fig:sinkhorn_argmax}
+\end{figure}
+
+\section{Binarizzazione degli Archi}
+
+Al termine dell'ottimizzazione di $Z$, si binarizza la matrice inserendo l'arco $i \to j$ nel grafo stimato $\hat{G}$ se e solo se:
+\begin{equation}\label{eq:binarizzazione}
+i \to j \in \hat{E}
+\iff
+Z_{ij} \geq \frac{1}{n}.
+\end{equation}
+\myequation{Binarizzazione degli archi}
+La soglia $1/n$ è motivata dal comportamento della softmax in assenza di segnale: se tutte le entrate di $A$ sono identiche, la softmax per riga produce valori uniformi pari a $1/n$; un arco viene quindi incluso solo se la sua probabilità normalizzata supera il livello di riferimento corrispondente all'indifferenza assoluta.
+
+Se la binarizzazione produce cicli, possibile in presenza di archi rumorosi, si rimuove, per ogni ciclo individuato, l'arco con il valore $Z_{ij}$ più basso, ossia quello sostenuto dal segnale più debole. Successivamente si applica opzionalmente una \emph{riduzione transitiva}: si rimuovono gli archi ridondanti $i \to j$ per cui esiste già un cammino diretto da $i$ a $j$ passante per altri nodi, preservando la struttura di raggiungibilità del grafo con il numero minimo di archi.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+      node/.style={circle, draw=thesisDark, fill=thesisLight, thick, minimum size=0.7cm, font=\small\bfseries},
+      title/.style={font=\small\bfseries, text=thesisDark, align=center},
+      thick_edge/.style={-stealth, line width=2pt, thesisPrimary},
+      med_edge/.style={-stealth, line width=1.2pt, thesisPrimary!70},
+      weak_edge/.style={-stealth, line width=0.5pt, thesisSecondary!50},
+      cut_edge/.style={-stealth, line width=1.2pt, thesisAccent, dashed},
+      arrow/.style={-stealth, thick, thesisDark}
+    ]
+
+      % Fase 1
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (1.25, 2.5) {(a) Grafo Continuo $Z$};
+        
+        \node[node, draw=thesisBlue, fill=thesisBlueLight] (A) at (0, 1.5) {A};
+        \node[node, draw=thesisYellow, fill=thesisYellowLight] (B) at (2.5, 1.5) {B};
+        \node[node, draw=thesisGreen, fill=thesisGreenLight] (C) at (2.5, -1.5) {C};
+        \node[node, draw=thesisTan, fill=thesisTanLight] (D) at (0, -1.5) {D};
+        
+        \draw[thick_edge, bend left=15] (A) to node[above, font=\scriptsize] {0.8} (B);
+        \draw[weak_edge, bend left=15] (B) to node[below, font=\scriptsize] {0.15} (A);
+        
+        \draw[thick_edge, bend left=15] (B) to node[right, font=\scriptsize] {0.6} (C);
+        \draw[weak_edge, bend left=15] (C) to node[left, font=\scriptsize, pos=0.8] {0.1} (B);
+        
+        \draw[med_edge, bend left=15] (A) to node[sloped, above, font=\scriptsize] {0.5} (C); 
+        \draw[med_edge, bend left=15] (C) to node[sloped, below, font=\scriptsize] {0.4} (A); 
+        
+        \draw[thick_edge, bend right=15] (A) to node[left, font=\scriptsize] {0.9} (D);
+        \draw[thick_edge, bend right=15] (D) to node[below, font=\scriptsize] {0.7} (C);
+      \end{scope}
+
+      \draw[arrow, -stealth, very thick, thesisSecondary] (3.5, 0) -- node[above, font=\scriptsize, align=center] {Soglia\\ $\geq 0.25$} (4.5, 0);
+
+      % Fase 2
+      \begin{scope}[shift={(5.5,0)}]
+        \node[title] at (1.25, 2.5) {(b) Binarizzazione\\ (con Ciclo)};
+        
+        \node[node, draw=thesisBlue, fill=thesisBlueLight] (A) at (0, 1.5) {A};
+        \node[node, draw=thesisYellow, fill=thesisYellowLight] (B) at (2.5, 1.5) {B};
+        \node[node, draw=thesisGreen, fill=thesisGreenLight] (C) at (2.5, -1.5) {C};
+        \node[node, draw=thesisTan, fill=thesisTanLight] (D) at (0, -1.5) {D};
+        
+        \draw[thick_edge, bend left=15] (A) to (B);
+        \draw[thick_edge, bend left=15] (B) to (C);
+        \draw[med_edge, bend left=15] (A) to (C);
+        \draw[thick_edge, bend right=15] (A) to (D);
+        \draw[thick_edge, bend right=15] (D) to (C);
+        \draw[cut_edge, thesisAccent, bend left=15] (C) to node[sloped, below, font=\scriptsize, text=thesisDark] {0.4} (A);
+      \end{scope}
+
+      \draw[arrow, -stealth, very thick, thesisSecondary] (9.0, 0) -- node[above, font=\scriptsize, align=center] {Acyclicity \&\\ Trans. Red.} (10.0, 0);
+
+      % Fase 3
+      \begin{scope}[shift={(11.0,0)}]
+        \node[title] at (1.25, 2.5) {(c) DAG Finale $\hat{G}$};
+        
+        \node[node, draw=thesisBlue, fill=thesisBlueLight] (A) at (0, 1.5) {A};
+        \node[node, draw=thesisYellow, fill=thesisYellowLight] (B) at (2.5, 1.5) {B};
+        \node[node, draw=thesisGreen, fill=thesisGreenLight] (C) at (2.5, -1.5) {C};
+        \node[node, draw=thesisTan, fill=thesisTanLight] (D) at (0, -1.5) {D};
+        
+        \draw[thick_edge, bend left=15] (A) to (B);
+        \draw[thick_edge, bend left=15] (B) to (C);
+        \draw[thick_edge, bend right=15] (A) to (D);
+        \draw[thick_edge, bend right=15] (D) to (C);
+        \draw[cut_edge, thesisSecondary, loosely dashed, bend left=15] (C) to node[sloped, below, font=\scriptsize] {Rim. (ciclo)} (A);
+        \draw[cut_edge, thesisSecondary, loosely dashed, bend left=15] (A) to node[sloped, above, font=\scriptsize] {Rim. (transit.)} (C);
+      \end{scope}
+
+    \end{tikzpicture}%
+  }
+  \caption{Fasi di discretizzazione della matrice $Z$ per ottenere il DAG finale. (a) Grafo con archi continui e probabilistici. (b) Binarizzazione con soglia $1/n$ ($1/4=0.25$ in questo caso); gli archi più deboli scompaiono ma può persistere un ciclo ($A \to B \to C \to A$). (c) Rimozione dell'arco più debole del ciclo ($C \to A$) e potatura dell'arco ridondante $A \to C$ tramite riduzione transitiva.}
+  \label{fig:binarizzazione_dag}
+\end{figure}
+
+\section{Stima adattiva della temperatura di inferenza}\label{sec:stima-temperatura}
+
+Durante l'inferenza, il modello campiona più matrici di permutazione morbida $P^{(i)}$ 
+e ne estrae un grafo discreto applicando un argmax. La \textbf{temperatura di inferenza} 
+$\tau_{\mathrm{inf}}$ controlla quanto siano ``decise'' queste matrici:
+
+\begin{itemize}
+    \item se $\tau_{\mathrm{inf}}$ è \textbf{troppo alta}, ogni $P^{(i)}$ è quasi 
+    uniforme --- il modello è incerto su tutto, e l'argmax estrae un ordinamento che 
+    non riflette il segnale latente reale;
+    \item se $\tau_{\mathrm{inf}}$ è \textbf{troppo bassa}, ogni $P^{(i)}$ è quasi 
+    binaria ma amplifica eccessivamente il rumore di Gumbel --- i campioni diventano 
+    instabili e incoerenti tra loro.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+      gridcell/.style={rectangle, draw=thesisSecondary!40, minimum size=0.8cm, outer sep=0pt, font=\scriptsize},
+      title/.style={font=\small\bfseries, text=thesisDark, align=center},
+      labelstyle/.style={font=\tiny, text=thesisSecondary}
+    ]
+
+      % TAU ALTO
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (1.2, 2.0) {$\tau_{\mathrm{inf}}$ troppo alta\\(Quasi uniforme)};
+        
+        \node[gridcell, fill=thesisAccent!33, text=thesisDark] at (0.4, 0.4) {0.33};
+        \node[gridcell, fill=thesisAccent!34, text=thesisDark] at (1.2, 0.4) {0.34};
+        \node[gridcell, fill=thesisAccent!33, text=thesisDark] at (2.0, 0.4) {0.33};
+        
+        \node[gridcell, fill=thesisAccent!32, text=thesisDark] at (0.4, -0.4) {0.32};
+        \node[gridcell, fill=thesisAccent!33, text=thesisDark] at (1.2, -0.4) {0.33};
+        \node[gridcell, fill=thesisAccent!35, text=thesisDark] at (2.0, -0.4) {0.35};
+        
+        \node[gridcell, fill=thesisAccent!35, text=thesisDark] at (0.4, -1.2) {0.35};
+        \node[gridcell, fill=thesisAccent!33, text=thesisDark] at (1.2, -1.2) {0.33};
+        \node[gridcell, fill=thesisAccent!32, text=thesisDark] at (2.0, -1.2) {0.32};
+      \end{scope}
+
+      % TAU OTTIMALE
+      \begin{scope}[shift={(4.5,0)}]
+        \node[title] at (1.2, 2.0) {$\tau_{\mathrm{inf}}$ ottimale\\(Segnale chiaro)};
+        
+        \node[gridcell, fill=thesisAccent!85, text=white] at (0.4, 0.4) {0.85};
+        \node[gridcell, fill=thesisAccent!10, text=thesisDark] at (1.2, 0.4) {0.10};
+        \node[gridcell, fill=thesisAccent!5, text=thesisDark] at (2.0, 0.4) {0.05};
+        
+        \node[gridcell, fill=thesisAccent!5, text=thesisDark] at (0.4, -0.4) {0.05};
+        \node[gridcell, fill=thesisAccent!15, text=thesisDark] at (1.2, -0.4) {0.15};
+        \node[gridcell, fill=thesisAccent!80, text=white] at (2.0, -0.4) {0.80};
+        
+        \node[gridcell, fill=thesisAccent!10, text=thesisDark] at (0.4, -1.2) {0.10};
+        \node[gridcell, fill=thesisAccent!75, text=white] at (1.2, -1.2) {0.75};
+        \node[gridcell, fill=thesisAccent!15, text=thesisDark] at (2.0, -1.2) {0.15};
+      \end{scope}
+
+      % TAU BASSO
+      \begin{scope}[shift={(9.0,0)}]
+        \node[title] at (1.2, 2.0) {$\tau_{\mathrm{inf}}$ troppo bassa\\(Rumorosa / Instabile)};
+        
+        \node[gridcell, fill=thesisAccent!1, text=thesisDark] at (0.4, 0.4) {0.01};
+        \node[gridcell, fill=thesisAccent!98, text=white] at (1.2, 0.4) {0.98};
+        \node[gridcell, fill=thesisAccent!1, text=thesisDark] at (2.0, 0.4) {0.01};
+        
+        \node[gridcell, fill=thesisAccent!99, text=white] at (0.4, -0.4) {0.99};
+        \node[gridcell, fill=thesisAccent!0, text=thesisDark] at (1.2, -0.4) {0.00};
+        \node[gridcell, fill=thesisAccent!1, text=thesisDark] at (2.0, -0.4) {0.01};
+        
+        \node[gridcell, fill=thesisAccent!0, text=thesisDark] at (0.4, -1.2) {0.00};
+        \node[gridcell, fill=thesisAccent!2, text=thesisDark] at (1.2, -1.2) {0.02};
+        \node[gridcell, fill=thesisAccent!98, text=white] at (2.0, -1.2) {0.98};
+      \end{scope}
+
+    \end{tikzpicture}%
+  }
+  \caption{Effetto della temperatura di inferenza $\tau_{\mathrm{inf}}$ su un singolo campione $P^{(i)}$. A sinistra, una temperatura troppo alta genera distribuzioni uniformi dove il segnale si perde. Al centro, la temperatura ottimale evidenzia correttamente la struttura preservando probabilità non nulle per le incertezze. A destra, una temperatura troppo bassa forza un campionamento quasi one-hot che tuttavia amplifica il rumore di Gumbel, portando spesso all'estrazione di ordinamenti spuri e instabili tra campioni diversi.}
+  \label{fig:temperatura_inferenza}
+\end{figure}
+
+La scelta ottimale dipende quindi da \textbf{quanta struttura} esiste nel grafo latente, 
+ovvero da quanti ordinamenti topologici validi ammette.
+
+\subsection{Caso in cui gli ordinamenti topologici sono noti}
+Se conosciamo il numero di ordinamenti topologici del grafo $G$, possiamo calcolare 
+direttamente la temperatura ottimale tramite:
+
+\begin{equation}
+    \tau^* = \mathrm{clip}\!\left(\frac{c}{1 + \log(|L(G)| + 1)},\
+    \tau_{\min},\ \tau_{\max}\right)
+\end{equation}
+\myequation{Temperatura di inferenza ottimale}
+dove la funzione $\mathrm{clip}(x, \tau_{\min}, \tau_{\max})$ è definita come 
+\[
+\mathrm{clip}(x, \tau_{\min}, \tau_{\max}) = 
+\begin{cases}
+\tau_{\min} & \text{se } x < \tau_{\min}, \\
+x & \text{se } \tau_{\min} \leq x \leq \tau_{\max}, \\
+\tau_{\max} & \text{se } x > \tau_{\max}.
+\end{cases}
+\]
+e $c > 0$ è una costante di scaling iperparametrica. La temperatura ottimale $\tau^*$ è calcolata se cade fuori dall'intervallo ammissibile: se la formula desse $\tau^* = 0.05$ ma $\tau_{\min} = 0.1$, il valore viene portato a $0.1$; analogamente, se desse $\tau^* = 0.9$ ma $\tau_{\max} = 0.6$, viene riportato a $0.6$. Questo garantisce che la temperatura rimanga sempre in un range in cui il training è stabile.
+
+L'idea è che più ordinamenti validi ha il grafo, più le permutazioni morbide tendono ad appiattirsi verso la media uniforme, e quindi serve un $\tau$ più basso per mantenere campioni informativi. Il logaritmo smorza questa dipendenza, evitando che $\tau^*$ diventi troppo piccolo per grafi con moltissimi ordinamenti, il che renderebbe il training numericamente instabile.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.8\textwidth}{!}{%
+    \begin{tikzpicture}
+      % Axes
+      \draw[-stealth, thick] (0, 0) -- (8, 0) node[below, font=\small] {$|L(G)|$ (Complessità del grafo)};
+      \draw[-stealth, thick] (0, 0) -- (0, 5) node[left, font=\small] {$\tau^*$};
+
+      % Dashed max/min lines
+      \draw[dashed, thesisSecondary] (0, 4) node[left, font=\small, text=thesisDark] {$\tau_{\max}$} -- (8, 4);
+      \draw[dashed, thesisSecondary] (0, 1) node[left, font=\small, text=thesisDark] {$\tau_{\min}$} -- (8, 1);
+
+      % Plotting the conceptual curve
+      \draw[very thick, thesisPrimary] (0, 4) -- (1.5, 4);
+      \draw[very thick, thesisPrimary] (1.5, 4) to[out=-20, in=165] (6.5, 1);
+      \draw[very thick, thesisPrimary] (6.5, 1) -- (7.5, 1);
+
+      % Labels / annotations
+      \node[font=\scriptsize, text=thesisDark] at (2.0, 4.3) {Clipping Superiore};
+      \node[font=\scriptsize, text=thesisDark] at (7.0, 0.7) {Clipping Inferiore};
+      
+    \end{tikzpicture}%
+  }
+  \caption{Relazione concettuale tra il numero di ordinamenti topologici ammissibili $|L(G)|$ e la temperatura di inferenza ottimale $\tau^*$. All'aumentare della complessità del grafo, la temperatura si abbassa logaritmicamente per bilanciare l'eccessivo appiattimento delle matrici verso la distribuzione uniforme, mantenendosi però strettamente confinata nell'intervallo $[\tau_{\min}, \tau_{\max}]$.}
+  \label{fig:curva_temperatura}
+\end{figure}
+
+\subsection{Caso in cui gli ordinamenti topologici non sono noti}
+In molti scenari pratici il grafo latente non è osservato direttamente, e calcolare esattamente $|L(G)|$ è computazionalmente proibitivo. In questo caso si ricorre a una stima a partire dai dati: se nel dataset si osservano $U$ maschere distinte, allora vale il lower bound
+
+\begin{equation}
+|L(G)| \geq \frac{U}{n+1}
+\label{eq:lower-bound-ordinamenti}
+\end{equation}
+\myequation{Lower bound sugli ordinamenti topologici}
+
+dove $n$ è il numero di nodi. L'idea è che maschere diverse tendono a corrispondere a 
+contesti causali diversi, dunque più maschere uniche ci sono, più il grafo ha struttura 
+``libera'' e quindi molti ordinamenti compatibili. Questo lower bound viene poi sostituito 
+nella formula precedente al posto di $|L(G)|$, ottenendo una stima conservativa (per 
+difetto) di $\tau^*$: si rischia di fissare una temperatura leggermente più bassa del 
+necessario, ma non troppo alta, evitando il caso peggiore in cui le permutazioni 
+collassano all'uniforme.
+
+\medskip
+\noindent
+\textit{Si può trovare una dimostrazione del lower bound $|L(G)| \geq U/(n+1)$ nell'\colorBox[thesisDark]{Appendice \ref{appendice:dimostrazioni:lower-bound}}.}
+
+\subsection{Algoritmo per l'Estrazione degli Ordini Parziali}\label{subsec:algoritmo-estrazione-ordini-parziali}
+Una volta completato il training, l'estrazione dell'ordine parziale latente (ossia del DAG di dipendenza $\hat{G}$) avviene tramite il framework TGML, come si vede nello \colorBox[thesisDark]{pseudocodice \ref{alg:estrazione_ordine_parziale}}.
+
+\begin{algorithm}[H]
+\caption{Estrazione dell'ordine parziale (DAG)}
+\label{alg:estrazione_ordine_parziale}
+\begin{algorithmic}[1]
+\Require numero di nodi $n$, matrice di score $S$ (opzionale), posizioni attese $\mathbb{E}[\text{pos}]$ (opzionali), matrice di transizione $Z$ (opzionale), soglia di binarizzazione $\theta$ (default $1/n$), flag di riduzione transitiva $\text{TR}$ (default \text{True})
+\Ensure matrice di adiacenza binaria del DAG $\hat{A} \in \{0, 1\}^{n \times n}$
+\If{matrice di transizione $Z$ è fornita}
+    \State Inizializza $\hat{A}_{i,j} \gets 1$ se $Z_{i,j} \geq \theta$ e $i \neq j$, altrimenti $0$
+    \While{il grafo definito da $\hat{A}$ contiene cicli}
+        \State Identifica un ciclo $C = \{(u_1, v_1), (u_2, v_2), \dots, (u_k, v_k)\}$ in $\hat{A}$
+        \State Trova l'arco più debole: $(u^*, v^*) \gets \arg\min_{(u, v) \in C} Z_{u,v}$
+        \State Rimuovi l'arco: $\hat{A}_{u^*, v^*} \gets 0$
+    \EndWhile
+\Else
+    \If{posizioni attese $\mathbb{E}[\text{pos}]$ non sono fornite}
+        \State Campiona $N$ permutazioni morbide $P^{(1)}, \dots, P^{(N)} \sim \mathrm{G.S.}(S, \tau_{\text{inf}})$
+        \State Calcola la matrice posizionale media: $\bar{P} \gets \frac{1}{N} \sum_{s=1}^N P^{(s)}$
+        \For{ogni nodo $i \in \{1, \dots, n\}$}
+            \State $\mathbb{E}[\text{pos}(i)] \gets \sum_{p=0}^{n-1} p \cdot \bar{P}_{i,p}$
+        \EndFor
+    \EndIf
+    \State Inizializza $\hat{A}_{j,i} \gets 1$ se $\mathbb{E}[\text{pos}(i)] < \mathbb{E}[\text{pos}(j)] - \theta$ e $i \neq j$, altrimenti $0$
+\EndIf
+\If{$\text{TR}$ è \text{True}}
+    \State $\hat{A} \gets \text{TransitiveReduction}(\hat{A})$
+\EndIf
+\State \Return $\hat{A}$
+\end{algorithmic}
+\end{algorithm}
+

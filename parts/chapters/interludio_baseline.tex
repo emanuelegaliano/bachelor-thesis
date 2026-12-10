@@ -1,0 +1,208 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Interludio: modello di Baseline}\label{chap:interludio_baseline}
+
+\lettrine{I}{l} modello di baseline classico, introdotto nel lavoro di \colorBox{\cite{fonteijn2012event} \citeauthor{fonteijn2012event}}, rappresenta il capostipite dei modelli probabilistici event-based (EBM). Esso risponde a una domanda fondamentale nella modellazione della progressione patologica: come possiamo ricostruire la sequenza temporale di eventi biologici latenti disponendo unicamente di osservazioni statiche (trasversali) provenienti da una popolazione clinica? 
+
+In questo breve interludio, formalizziamo la struttura statistica di tale approccio, descrivendo la modellazione dei dati tramite misture, l'inferenza probabilistica degli stadi di malattia, l'algoritmo di stima stocastica e i limiti intrinseci del modello.
+
+\section{Il Framework Probabilistico}
+
+Il modello assume che la progressione di una patologia sia descritta da una sequenza lineare e ordinata di eventi discreti $S = [s(1), s(2), \ldots, s(N)]$, in cui ciascun $s(i)$ rappresenta l'attivazione (o l'insorgenza) di un particolare biomarcatore $i$. Una sequenza $S$ definisce l'ordine temporale con cui tali biomarcatori passano da uno stato normale (non patologico) a uno alterato (patologico).
+
+Dato un dataset di misurazioni cliniche $X$, dove $x_{ij}$ rappresenta il valore misurato per il biomarcatore $i$ nel paziente $j$, l'obiettivo è inferire la sequenza $S$. A tal fine, il modello richiede la definizione di due distribuzioni di probabilità per ciascun biomarcatore $i$:
+\begin{itemize}
+    \item $P(x_{ij} \mid E_i)$: la distribuzione di probabilità del biomarcatore $i$ quando l'evento si è verificato ($E_i$, stato attivo).
+    \item $P(x_{ij} \mid \neg E_i)$: la distribuzione di probabilità del biomarcatore $i$ quando l'evento non si è verificato ($\neg E_i$, stato inattivo).
+\end{itemize}
+
+\subsection{Stadio e Marginalizzazione}
+Non conoscendo il momento esatto in cui ciascun paziente viene osservato, si definisce la variabile latente \textbf{stadio di malattia} $k \in \{0, 1, \ldots, N\}$ (introdotta nella \colorBox[thesisDark]{Sezione \ref{subsec:variabili_latenti}}). Se un paziente si trova allo stadio $k$, i primi $k$ eventi della sequenza $S$ si sono già verificati (stato $E$), mentre i restanti $N-k$ non si sono ancora verificati (stato $\neg E$). L'assunzione di monotonicità implica che l'evoluzione sia unidirezionale: un biomarcatore attivato non può regredire.
+
+Sotto queste ipotesi, la likelihood di osservare le misurazioni $X_j$ di un paziente $j$, data la sequenza $S$ e lo stadio $k$, è definita come:
+\begin{equation}\label{eq:ebm_likelihood_stadio}
+    p(X_j \mid S, k) = \prod_{i=1}^k P(x_{s(i),j} \mid E_{s(i)}) \prod_{i=k+1}^N P(x_{s(i),j} \mid \neg E_{s(i)})
+\end{equation}
+\myequation{Likelihood di un paziente condizionata allo stadio}
+
+Poiché lo stadio $k$ è una variabile latente non osservabile, esso viene marginalizzato assumendo una distribuzione a priori uniforme $p(k) = \frac{1}{N+1}$:
+\begin{equation}\label{eq:ebm_likelihood_marginale}
+    P(X_j \mid S) = \sum_{k=0}^N p(k) p(X_j \mid S, k)
+\end{equation}
+\myequation{Likelihood marginale di un paziente}
+
+Assumendo che le osservazioni relative a pazienti diversi siano statisticamente indipendenti, la likelihood complessiva del dataset $X$ contenente $J$ pazienti è:
+\begin{equation}\label{eq:ebm_likelihood_completa_dataset}
+    P(X \mid S) = \prod_{j=1}^J \left[ \sum_{k=0}^N p(k) \left( \prod_{i=1}^k P(x_{s(i),j} \mid E_{s(i)}) \prod_{i=k+1}^N P(x_{s(i),j} \mid \neg E_{s(i)}) \right) \right]
+\end{equation}
+\myequation{Likelihood completa del dataset}
+
+\section{Modelli di Mistura per i Dati Clinici}
+
+Per valutare la likelihood, occorre stimare le densità $P(x_{ij} \mid E_i)$ e $P(x_{ij} \mid \neg E_i)$. Poiché la diagnosi clinica globale non corrisponde biunivocamente allo stato di ciascun biomarcatore, si modella la distribuzione dei dati di ciascun evento come una mistura a due componenti:
+\begin{equation}
+    p(x_i) = f \cdot P(x_i \mid E_i) + (1-f) \cdot P(x_i \mid \neg E_i)
+\end{equation}
+dove $f \in [0, 1]$ rappresenta la frazione di soggetti patologici. 
+
+Nel lavoro di Fonteijn, focalizzato sullo studio dell'atrofia cerebrale (MRI) espressa come volume residuo (valori vicini a $1$ per assenza di atrofia, valori inferiori per atrofia), si assume:
+\begin{enumerate}
+    \item \textbf{Componente non patologica} $P(x_i \mid \neg E_i)$: Modellata come una distribuzione Gaussiana $\mathcal{N}(x_i \mid \mu_i, \sigma_i^2)$ sui soggetti sani.
+    \item \textbf{Componente patologica} $P(x_i \mid E_i)$: Modellata come una distribuzione Uniforme $\mathcal{U}(x_i \mid m_{1,i}, m_{2,i})$. Il limite superiore $m_{2,i}$ è fissato pari a $\mu_i$, mentre $m_{1,i}$ è impostato a un valore inferiore al minimo osservato. La forma uniforme esprime il fatto che, una volta avvenuto l'evento, il biomarcatore può presentare qualsiasi livello di gravità dell'atrofia, ed evita il sovra-adattamento su coorti sbilanciate.
+\end{enumerate}
+
+La stima dei parametri avviene in due fasi: prima si fittano i parametri della Gaussiana ($\mu_i$ e $\sigma_i^2$) utilizzando esclusivamente i controlli sani, poi si applica l'algoritmo Expectation-Maximization (EM) sull'intera popolazione (pazienti e controlli) per stimare $f$ e i limiti dell'uniforme, mantenendo fissati i parametri Gaussiani.
+
+\section{Ottimizzazione e Campionamento Stocastico}
+
+La determinazione della sequenza ottimale $S$ è ostacolata dal fatto che lo spazio delle permutazioni cresce in modo fattoriale ($N!$). Per esplorare lo spazio delle sequenze e campionare la distribuzione a posteriori (assumendo un prior piatto su $S$), si adotta una procedura in due fasi.
+
+\subsection{Inizializzazione Greedy}
+Per avviare il campionamento stocastico in una regione ad alta likelihood, si esegue una ricerca locale (Greedy Ascent):
+\begin{enumerate}
+    \item Si parte da un ordinamento casuale $S_0$.
+    \item A ogni passo, si propone $S'$ scambiando due eventi casuali.
+    \item Se $P(X \mid S') > P(X \mid S_t)$, si accetta la proposta ($S_{t+1} = S'$), altrimenti si rifiuta.
+    \item Si eseguono 2000 iterazioni. La procedura viene ripetuta 10 volte da punti di partenza diversi, selezionando la sequenza finale migliore come inizializzazione per l'MCMC.
+\end{enumerate}
+
+\subsection{Campionamento Metropolis-Hastings}
+Partendo dalla sequenza identificata nella fase greedy, si applica un algoritmo Markov Chain Monte Carlo (MCMC). In ogni iterazione, la proposta $S'$ (scambio di due eventi) viene accettata come stato successivo $S_{t+1}$ con probabilità pari a $\min(1, \alpha)$, dove $\alpha = P(X \mid S') / P(X \mid S_t)$. Se la proposta viene rifiutata, lo stato rimane immutato. In un certo senso, a ogni iterazione l'algoritmo si trova di fronte alla classica scelta di \emph{Matrix}: prendere la pillola blu e accontentarsi della sequenza corrente, oppure prendere la pillola rossa per accettare la nuova configurazione $S'$ ed esplorare nuove configurazioni vicine.
+
+La simulazione viene eseguita per $1.100.000$ iterazioni, scartando le prime $100.000$ come *burn-in*. Dai campioni salvati si estraggono due risultati chiave (\colorBox[thesisDark]{Figura~\ref{fig:mcmc_variance}}):
+\begin{itemize}
+    \item \textbf{Sequenza Caratteristica} $\overline{S}$: Calcolata ordinando gli eventi in base alla loro posizione media nei campioni MCMC.
+    \item \textbf{Matrice di Varianza Posizionale}: Mappa di calore in cui l'elemento $(i, k)$ rappresenta la frequenza con cui l'evento $i$ si posiziona allo stadio $k$, quantificando graficamente l'incertezza del modello.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{
+    \begin{tikzpicture}[
+      event/.style={circle, draw=thesisPrimary, fill=thesisAccent!15, minimum size=0.65cm, font=\small\bfseries, inner sep=0pt, thick},
+      arrow/.style={-Stealth, thick, thesisPrimary},
+      title/.style={font=\bfseries\small, align=center},
+      labelnode/.style={font=\small\bfseries}
+    ]
+
+      % ==========================================
+      % 1. MCMC SAMPLES OF S
+      % ==========================================
+      \node[title] at (1.8, 2.4) {MCMC samples of $S$};
+      
+      % Row 1
+      \node[labelnode, anchor=east] at (-0.5, 1.5) {1};
+      \node[event] (r1e2) at (0.0, 1.5) {$E_2$};
+      \node[event] (r1e1) at (1.2, 1.5) {$E_1$};
+      \node[event] (r1e4) at (2.4, 1.5) {$E_4$};
+      \node[event] (r1e3) at (3.6, 1.5) {$E_3$};
+      
+      \draw[arrow] (r1e2) -- (r1e1);
+      \draw[arrow] (r1e1) -- (r1e4);
+      \draw[arrow] (r1e4) -- (r1e3);
+      
+      % Row 2
+      \node[labelnode, anchor=east] at (-0.5, 0.3) {2};
+      \node[event] (r2e1) at (0.0, 0.3) {$E_1$};
+      \node[event] (r2e2) at (1.2, 0.3) {$E_2$};
+      \node[event] (r2e4) at (2.4, 0.3) {$E_4$};
+      \node[event] (r2e3) at (3.6, 0.3) {$E_3$};
+      
+      \draw[arrow] (r2e1) -- (r2e2);
+      \draw[arrow] (r2e2) -- (r2e4);
+      \draw[arrow] (r2e4) -- (r2e3);
+      
+      % Dots
+      \node[font=\large\bfseries, anchor=east] at (-0.5, -0.5) {\vdots};
+      
+      % Row T
+      \node[labelnode, anchor=east] at (-0.5, -1.3) {T};
+      \node[event] (rTe2) at (0.0, -1.3) {$E_2$};
+      \node[event] (rTe1) at (1.2, -1.3) {$E_1$};
+      \node[event] (rTe3) at (2.4, -1.3) {$E_3$};
+      \node[event] (rTe4) at (3.6, -1.3) {$E_4$};
+      
+      \draw[arrow] (rTe2) -- (rTe1);
+      \draw[arrow] (rTe1) -- (rTe3);
+      \draw[arrow] (rTe3) -- (rTe4);
+
+      % ==========================================
+      % 2. CHARACTERISTIC ORDERING
+      % ==========================================
+      \node[title] at (7.3, 2.4) {Characteristic Ordering $\overline{S}$};
+      
+      \node[event] (coe2) at (5.5, 0.3) {$E_2$};
+      \node[event] (coe1) at (6.7, 0.3) {$E_1$};
+      \node[event] (coe4) at (7.9, 0.3) {$E_4$};
+      \node[event] (coe3) at (9.1, 0.3) {$E_3$};
+      
+      \draw[arrow] (coe2) -- (coe1);
+      \draw[arrow] (coe1) -- (coe4);
+      \draw[arrow] (coe4) -- (coe3);
+
+      % ==========================================
+      % 3. POSITIONAL VARIANCE
+      % ==========================================
+      \node[title] at (12.7, 2.4) {Positional Variance};
+      
+      % Draw the heatmap grid
+      % Grid bottom left: (11.5, -0.8)
+      % Each cell: width=0.6, height=0.6
+      
+      % Row 1 (y = 1.0 to 1.6, event E_2)
+      \fill[thesisAccent] (11.5, 1.0) rectangle (12.1, 1.6);
+      \fill[thesisAccent!30] (12.1, 1.0) rectangle (12.7, 1.6);
+      \fill[thesisAccent!3] (12.7, 1.0) rectangle (13.3, 1.6);
+      \fill[thesisAccent!3] (13.3, 1.0) rectangle (13.9, 1.6);
+      
+      % Row 2 (y = 0.4 to 1.0, event E_1)
+      \fill[thesisAccent!20] (11.5, 0.4) rectangle (12.1, 1.0);
+      \fill[thesisAccent!75] (12.1, 0.4) rectangle (12.7, 1.0);
+      \fill[thesisAccent!35] (12.7, 0.4) rectangle (13.3, 1.0);
+      \fill[thesisAccent!5] (13.3, 0.4) rectangle (13.9, 1.0);
+      
+      % Row 3 (y = -0.2 to 0.4, event E_4)
+      \fill[thesisAccent!5] (11.5, -0.2) rectangle (12.1, 0.4);
+      \fill[thesisAccent!25] (12.1, -0.2) rectangle (12.7, 0.4);
+      \fill[thesisAccent!85] (12.7, -0.2) rectangle (13.3, 0.4);
+      \fill[thesisAccent!30] (13.3, -0.2) rectangle (13.9, 0.4);
+      
+      % Row 4 (y = -0.8 to -0.2, event E_3)
+      \fill[thesisAccent!3] (11.5, -0.8) rectangle (12.1, -0.2);
+      \fill[thesisAccent!3] (12.1, -0.8) rectangle (12.7, -0.2);
+      \fill[thesisAccent!30] (12.7, -0.8) rectangle (13.3, -0.2);
+      \fill[thesisAccent] (13.3, -0.8) rectangle (13.9, -0.2);
+      
+      % Row labels (events)
+      \node[labelnode, anchor=east] at (11.3, 1.3) {$E_2$};
+      \node[labelnode, anchor=east] at (11.3, 0.7) {$E_1$};
+      \node[labelnode, anchor=east] at (11.3, 0.1) {$E_4$};
+      \node[labelnode, anchor=east] at (11.3, -0.5) {$E_3$};
+      
+      % Column labels (positions)
+      \node[labelnode, anchor=north] at (11.8, -0.8) {1};
+      \node[labelnode, anchor=north] at (12.4, -0.8) {2};
+      \node[labelnode, anchor=north] at (13.0, -0.8) {3};
+      \node[labelnode, anchor=north] at (13.6, -0.8) {4};
+      
+      % event axis title
+      \node[font=\bfseries\small, rotate=90] at (10.4, 0.4) {event};
+      
+      % position axis title
+      \node[font=\bfseries\small, anchor=north] at (12.7, -1.4) {position};
+      \draw[-Stealth, thick, thesisPrimary] (11.5, -2.1) -- (13.9, -2.1);
+
+    \end{tikzpicture}
+  }
+  \caption{Rappresentazione schematica dei risultati di un modello Event-Based Model (EBM) basato su campionamento MCMC. A sinistra, le sequenze campionate tramite Markov Chain Monte Carlo (MCMC). Al centro, la sequenza caratteristica stimata $\overline{S}$. A destra, la matrice di varianza posizionale che rappresenta l'incertezza sulla posizione (in ordinamento) di ciascun evento patologico.}
+  \label{fig:mcmc_variance}
+\end{figure}
+
+\section{Pregi e Limiti Strutturali}
+
+Il modello di baseline offre un'efficace ricostruzione temporale da dati trasversali e una chiara quantificazione dell'incertezza posizionale degli eventi. Tuttavia, presenta limitazioni intrinseche dovute alle assunzioni semplificative:
+\begin{description}
+    \item[Omogeneità della popolazione] - Si assume che tutti i soggetti seguano lo stesso identico percorso lineare di progressione, ignorando l'eterogeneità clinica e fenotipica.
+    \item[Linearità rigida] - La progressione è vincolata a una sequenza lineare, precludendo percorsi ramificati, paralleli o simultanee tra gli eventi.
+    \item[Indipendenza dei biomarcatori] - Si assume l'indipendenza condizionale delle misurazioni, ignorando le correlazioni fisiche e funzionali tra i biomarcatori.
+    \item[Gestione dei dati longitudinali] - Visite ripetute dello stesso soggetto vengono trattate come scatti statici indipendenti, disperdendo l'informazione temporale longitudinale intra-soggetto.
+\end{description}

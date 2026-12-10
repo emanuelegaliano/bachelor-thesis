@@ -1,0 +1,545 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Modello Generativo ed Ambiguità}\label{chap:modello_generativo}
+\lettrine{P}{er} superare le limitazioni di omogeneità e linearità strutturale, in questo capitolo viene introdotto un formalismo basato sui grafi orientati aciclici (DAG) di dipendenza. Un \textbf{DAG} (\textbf{Grafo Diretto Aciclico}) (\colorBox[thesisDark]{Figura \ref{fig:esempio_dag}}) è una struttura matematica che rappresenta una serie di eventi o variabili e le loro dipendenze sotto forma di nodi e archi. In questo contesto, il DAG rappresenta la progressione temporale di eventi latenti in un sistema, dove ogni nodo rappresenta una transizione di stato e ogni arco rappresenta una dipendenza causale tra transizioni.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    eventOne/.style={circle, draw=thesisBlue, fill=thesisBlueLight!40, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    eventTwo/.style={circle, draw=thesisYellow, fill=thesisYellowLight!40, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    eventThree/.style={circle, draw=thesisGreen, fill=thesisGreenLight!40, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    eventFour/.style={circle, draw=thesisTan, fill=thesisTanLight!40, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    eventFive/.style={circle, draw=thesisAccent, fill=thesisAccent!20, minimum size=0.9cm, font=\small\bfseries, inner sep=0pt, thick},
+    arrow/.style={-Stealth, thick, thesisPrimary}
+  ]
+    % Nodi del DAG
+    \node[eventOne] (E1) at (0, 0) {$E_1$};
+    \node[eventTwo] (E2) at (2.5, 1.0) {$E_2$};
+    \node[eventThree] (E3) at (2.5, -1.0) {$E_3$};
+    \node[eventFour] (E4) at (5.0, 0) {$E_4$};
+    \node[eventFive] (E5) at (7.5, 0) {$E_5$};
+
+    % Archi del DAG (Dipendenze: dal dipendente al prerequisito)
+    \draw[arrow] (E2) -- (E1);
+    \draw[arrow] (E3) -- (E1);
+    \draw[arrow] (E4) -- (E2);
+    \draw[arrow] (E4) -- (E3);
+    \draw[arrow] (E5) -- (E4);
+
+  \end{tikzpicture}
+  \caption{Esempio di un DAG di dipendenza (Dependency DAG) per cinque eventi. Ciascun nodo rappresenta un evento binario e ogni arco orientato $u \to v$ rappresenta una relazione di dipendenza diretta, indicando che $v$ è un prerequisito necessario per l'attivazione di $u$. Le frecce sono orientate in senso opposto rispetto all'ordine temporale di attivazione degli eventi (da destra verso sinistra).}
+  \label{fig:esempio_dag}
+\end{figure}
+
+\section{Formalizzazione del Problema}\label{sec:formalizzazione_problema}
+Il problema consiste nell'inferire un \emph{DAG di dipendenza} $G = (V, E)$ con $|V| = n$ nodi, a partire da un dataset di osservazioni $x^{(1)}, \dots, x^{(m)} \in \{0, 1\}^n$ che rappresentano le attivazioni binarie delle variabili di sistema.
+\begin{definition}
+  Dato un insieme di $n$ eventi $V$, si definisce \textbf{maschera} (o \textbf{maschera binaria}) un vettore $x \in \{0, 1\}^n$ che descrive lo stato di attivazione degli eventi. Per ogni evento $i \in V$, la coordinata $x_i = 1$ indica che l'evento $i$ si è verificato (stato attivo), mentre $x_i = 0$ indica che l'evento non si è ancora verificato (stato inattivo).
+\end{definition}
+
+Ogni osservazione $x^{(i)}$ è un \emph{vettore binario} di lunghezza $n$, dove $x^{(i)}_j = 1$ indica che l'evento $j$ è attivo nell'osservazione $i$, mentre $x^{(i)}_j = 0$ indica che l'evento $j$ è inattivo. Si può definire l'\textbf{insieme delle dipendenze dirette} di un nodo come
+\begin{equation}\label{eq:insieme_dipendenze}
+    \text{Dep}_G (i) = \{j \in V : i \to j \in E\}
+\end{equation}
+\myequation{Insieme delle dipendenze dirette di un nodo $i$ in un DAG $G$.}
+
+\subsection{Ammissibilità delle Osservazioni}\label{subsec:ammissibilita_osservazioni}
+Ogni osservazione è un vettore binario
+\[
+x = (x_1, \dots, x_n) \in \{0, 1\}^n
+\]
+dove $x_i = 1$ significa che il nodo $i$ è attivo. Dato che le dipendenze sono forti\footnote{Non possono esistere dipendenze con genitori non attivi.} e ogni predecessore deve essere attivo per poter attivare il figlio, uno stato $x$ è \textbf{ammissibile} rispetto a $G$ se per ogni nodo attivo sono attive anche tutte le sue dipendenze dirette
+\[
+x_i = 1 \Longrightarrow x_j = 1, \quad \forall j \in \text{Dep}_G(i)
+\]
+Si potrebbe anche scrivere
+\[
+x_i \leq \prod_{j \in \text{Dep}_G(i)} x_j, \quad \forall i \in V
+\]
+con la convenzione che il prodotto su insieme vuoto è uguale a 1. L'insieme degli stati ammissibili è quindi
+\begin{equation}\label{eq:insieme_ammissibili}
+\mathcal{A}_G = \{x \in \{0, 1\}^n : x_i \leq \prod_{j \in \text{Dep}_G(i)} x_j, \forall i \in V\}
+\end{equation}
+\myequation{Insieme degli stati ammissibili di un DAG $G$.}
+
+\subsection{Chiusura rispetto alle Dipendenze}\label{subsec:chiusura_dipendenze}
+Se definiamo l'insieme dei nodi attivi
+\[
+S_x = \{i \in V : x_i = 1\}
+\]
+allora $x$ è ammissibile se e solo se $S_x$ è \textbf{chiuso rispetto alle dipendenze}\footnote{Un insieme è chiuso rispetto a una relazione se, per ogni elemento nell'insieme, tutti gli elementi che dipendono da esso sono anch'essi nell'insieme.}, cioé
+\[
+i \in S_x \Longrightarrow \text{Dep}_G(i) \subseteq S_x
+\]
+
+Quindi $S_x$ è chiuso rispetto alle dipendenze se, per ogni nodo attivo, tutte le sue dipendenze dirette sono anch'esse attive.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    event/.style={circle, draw=thesisPrimary, fill=thesisAccent!15, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+    active/.style={fill=thesisAccent!80, text=white},
+    inactive/.style={fill=thesisLight, draw=thesisPrimary!40, text=thesisPrimary!40},
+    arrow/.style={-Stealth, thick, thesisPrimary},
+    arrow_inactive/.style={-Stealth, thick, thesisPrimary!30},
+    box/.style={draw=thesisSecondary!40, dashed, rounded corners=6pt, fill=thesisLight!30, minimum height=3.4cm, minimum width=3.8cm, align=center, thick}
+  ]
+    % Box sinistro: Ammissibile
+    \node[box] (box1) at (0, 0) {};
+    \node[anchor=south, font=\bfseries\small, text=thesisDark] at (box1.north) {Stato Ammissibile};
+    
+    \node[event, active] (A1) at (0, 0.9) {$A$};
+    \node[event, active] (B1) at (0, -0.1) {$B$};
+    \node[event, inactive] (C1) at (0, -1.1) {$C$};
+    
+    \draw[arrow] (B1) -- (A1);
+    \draw[arrow_inactive] (C1) -- (B1);
+    
+    \node[font=\scriptsize\bfseries, text=thesisAccent, anchor=north] at (box1.south) {$\checkmark$ Chiuso (Prerequisito $A$ attivo)};
+
+    % Box destro: Non Ammissibile
+    \node[box] (box2) at (5, 0) {};
+    \node[anchor=south, font=\bfseries\small, text=thesisDark] at (box2.north) {Stato Non Ammissibile};
+    
+    \node[event, inactive] (A2) at (5, 0.9) {$A$};
+    \node[event, active] (B2) at (5, -0.1) {$B$};
+    \node[event, inactive] (C2) at (5, -1.1) {$C$};
+    
+    \draw[arrow_inactive] (B2) -- (A2);
+    \draw[arrow_inactive] (C2) -- (B2);
+    
+    \node[font=\scriptsize\bfseries, text=thesisSecondary, anchor=north] at (box2.south) {$\times$ Errato (Manca prerequisito $A$)};
+
+  \end{tikzpicture}
+  \caption{Confronto visivo tra uno stato ammissibile (a sinistra) e uno non ammissibile (a destra) per un semplice DAG di dipendenze lineare $C \to B \to A$ (dove $B$ dipende da $A$, e $C$ dipende da $B$, con le frecce orientate verso i rispettivi prerequisiti). Nello stato ammissibile, l'attivazione di $B$ è supportata dall'attivazione di $A$. Nello stato non ammissibile, $B$ è attivo nonostante il suo prerequisito $A$ sia inattivo, violando il vincolo di chiusura.}
+  \label{fig:confronto_ammissibilita}
+\end{figure}
+
+\subsection{Variabili Latenti e Meccanismo Generativo}\label{subsec:variabili_latenti}
+Il modello generativo assume che ciascuna osservazione venga prodotta tramite due \textbf{variabili latenti}:
+\begin{description}
+    \item[Un ordinamento $\pi^{(m)}$ dei nodi] che rappresenta l'ordine in cui i nodi si attivano. Questo ordinamento è una permutazione casuale dei nodi compatibile con il grafo di dipendenza $G$, cioé se $i \to j \in E$ allora $i$ deve comparire prima di $j$ in $\pi^{(m)}$.
+    \item[Uno stadio $k^{(m)} \in \{0, \dots, n\}$] che determina quanti nodi della sequenza risultano attivi. Lo stadio osservato si ottiene quindi considerando il prefisso di lunghezza $k^{(m)}$ dell'ordinamento $\pi^{(m)}$: i primi $k^{(m)}$ nodi di $\pi^{(m)}$ sono attivi, mentre gli altri sono inattivi.
+\end{description}
+
+Se si indica con $\text{pos}_{\pi^{(m)}}(i)$ la posizione del nodo $i$ nell'ordinamento $\pi^{(m)}$, il vettore binario generato dal processo latente può essere scritto come
+\begin{equation}\label{eq:processo_latente}
+    y_i = \mathbf{1} \{\text{pos}_{\pi^{(m)}} (i) \leq k^{(m)}\}, \quad \forall i \in V
+\end{equation}
+\myequation{Processo generativo latente che produce un vettore binario $y$}
+
+\noindent
+dove $\mathbf{1}\{\cdot\}$ denota una funzione indicatrice\footnote{La funzione indicatrice $\mathbf{1}\{\cdot\}$ restituisce 1 se la condizione all'interno delle parentesi graffe è vera, e 0 altrimenti.}. Questa costruzione garantisce automaticamente l'ammissibilità dello stato generato. Infatti  se un nodo $i$ risulta attivo, allora esso appartiene al prefisso selezionato. Ma poiché $\pi^{(m)}$ è un \textbf{ordinamento topologico}, tutte le dipendenze di $i$ devono comparire prima di $i$ in $\pi^{(m)}$, e quindi anch'esse saranno attive.
+
+Ne segue che il vettore binario osservato $x$ è una realizzazione di una variabile casuale $Y$ che si ottiene da un processo generativo latente composto da un ordinamento $\pi$ e uno stadio $k$.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    blockBlue/.style={rectangle, draw=thesisBlue, fill=thesisBlueLight!30, rounded corners=4pt, minimum width=3.0cm, minimum height=1.2cm, align=center, font=\small\bfseries, thick},
+    blockYellow/.style={rectangle, draw=thesisYellow, fill=thesisYellowLight!30, rounded corners=4pt, minimum width=3.0cm, minimum height=1.2cm, align=center, font=\small\bfseries, thick},
+    blockGreen/.style={rectangle, draw=thesisGreen, fill=thesisGreenLight!30, rounded corners=4pt, minimum width=3.0cm, minimum height=1.2cm, align=center, font=\small\bfseries, thick},
+    blockTan/.style={rectangle, draw=thesisTan, fill=thesisTanLight!30, rounded corners=4pt, minimum width=3.0cm, minimum height=1.2cm, align=center, font=\small\bfseries, thick},
+    blockAccent/.style={rectangle, draw=thesisAccent, fill=thesisAccent!15, rounded corners=4pt, minimum width=3.0cm, minimum height=1.2cm, align=center, font=\small\bfseries, thick},
+    arrow/.style={-Stealth, thick, thesisPrimary},
+    labelnode/.style={font=\scriptsize\itshape, text=thesisSecondary}
+  ]
+    % Blocchi del flusso (spaziatura generosa, ridimensionata da resizebox)
+    \node[blockBlue] (dag) at (0, 0) {Grafo di\\ dipendenza $G$};
+    \node[blockYellow] (pi) at (5.5, 1.2) {Ordinamento\\ topologico $\pi$};
+    \node[blockGreen] (k) at (5.5, -1.2) {Stadio\\ $k$};
+    \node[blockTan] (y) at (11.0, 0) {Stato latente\\ $y = \text{prefix}(\pi, k)$};
+    \node[blockAccent] (x) at (15.5, 0) {Osservazione\\ $x$};
+
+    % Collegamenti
+    \draw[arrow] (dag.east) to[out=15, in=180] (pi.west);
+    \draw[arrow] (dag.east) to[out=-15, in=180] (k.west);
+    \draw[arrow] (pi.east) to[out=0, in=165] (y.west);
+    \draw[arrow] (k.east) to[out=0, in=-165] (y.west);
+
+    \draw[arrow] (y.east) -- (x.west);
+
+  \end{tikzpicture}%
+  }
+  \caption{Flusso sequenziale del modello generativo stocastico. Partendo dal DAG di dipendenza $G$, si campionano indipendentemente un ordinamento topologico $\pi$ (coerente con $G$) e uno stadio di attivazione $k$. Il prefisso di lunghezza $k$ dell'ordinamento determina lo stato latente $y$ (maschera di eventi attivi), il quale viene infine misurato come vettore osservato $x$.}
+  \label{fig:flowchart_generativo}
+\end{figure}
+
+\subsubsection*{Esempio}
+
+\begin{figure}[H]
+\noindent
+\begin{minipage}[t]{0.55\textwidth}
+    \vspace{0pt}
+    Ipotizzando il grafo di dipendenza in figura, consideriamo
+    \[
+    \pi = (A, C, B, D), \qquad k = 2
+    \]
+    come, rispettivamente, l'ordinamento dei nodi e lo stadio di attivazione.
+    Il processo generativo produrrà l'osservazione
+    \[
+    x = (1, 0, 1, 0)
+    \]
+    perché i primi $k=2$ nodi di $\pi$ sono $A$ e $C$, che risultano attivi,
+    mentre $B$ e $D$ rimangono inattivi. Notiamo che $x$ è ammissibile
+    rispetto al grafo di dipendenza, poiché $A$ è attivo e non ha dipendenze,
+    mentre $C$ è attivo e la sua unica dipendenza $A$ è anch'essa attiva.
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.38\textwidth}
+    \vspace{0.2cm}
+    \centering
+    \begin{tikzpicture}[
+      eventA/.style={circle, draw=thesisBlue, fill=thesisBlueLight!40, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+      eventB/.style={circle, draw=thesisYellow, fill=thesisYellowLight!40, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+      eventC/.style={circle, draw=thesisGreen, fill=thesisGreenLight!40, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+      eventD/.style={circle, draw=thesisTan, fill=thesisTanLight!40, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+      arrow/.style={-Stealth, thick, thesisPrimary}
+    ]
+      \node[eventA] (A) at (0, 1.3) {$A$};
+      \node[eventB] (B) at (-1.3, 0) {$B$};
+      \node[eventC] (C) at (1.3, 0) {$C$};
+      \node[eventD] (D) at (0, -1.3) {$D$};
+
+      \draw[arrow] (D) -- (B);
+      \draw[arrow] (D) -- (C);
+      \draw[arrow] (B) -- (A);
+      \draw[arrow] (C) -- (A);
+    \end{tikzpicture}
+\end{minipage}
+\end{figure}
+
+\subsection{Prefisso Topologico}\label{subsec:prefisso_topologico}
+
+Dati un ordinamento $\pi = (\pi_1, \pi_2, \dots, \pi_n)$ degli $n$ nodi del sistema e uno stadio di progressione $k \in \{0, 1, \dots, n\}$, si definisce la funzione deterministica di \textbf{prefisso topologico} (o semplicemente \emph{prefix}):
+\begin{equation}\label{eq:def_prefisso_topologico}
+  \text{prefix}(\pi, k) \in \{0, 1\}^n
+\end{equation}
+\myequation{Definizione della funzione di prefisso topologico}
+
+\noindent
+La $i$-esima coordinata del vettore binario risultante $y = \text{prefix}(\pi, k)$ vale $1$ se l'evento $i$ occupa una delle prime $k$ posizioni nell'ordinamento $\pi$, e $0$ altrimenti:
+\begin{equation}
+  y_i = \mathbf{1}\{\text{pos}_\pi(i) \le k\}, \quad \forall i \in \{1, \dots, n\}
+\end{equation}
+
+Il prefisso topologico formalizza la regola deterministica con cui lo stato di attivazione di un soggetto viene generato a partire dalle sue variabili latenti:
+\begin{itemize}
+    \item \textbf{Soglia di Attivazione}: Lo stadio $k$ determina il punto di taglio lungo la permutazione $\pi$, attivando esclusivamente i primi $k$ eventi della sequenza.
+    \item \textbf{Chiusura Causale e Ammissibilità}: Poiché $\pi$ è un ordinamento topologico coerente con il DAG di dipendenza $G$, la porzione individuata da $\text{prefix}(\pi, k)$ è chiusa rispetto alle dipendenze dirette. In altri termini, se un evento $i$ è attivo nel prefisso, tutti i suoi nodi genitori compaiono necessariamente prima di $i$ in $\pi$ e risultano anch'essi attivi nel prefisso.
+\end{itemize}
+
+Attraverso la funzione $\text{prefix}(\pi, k)$, lo stato osservato di ciascun soggetto risulta deterministico condizionatamente alla coppia latente $(\pi, k)$. Questa mappa costituirà la base per la successiva definizione della distribuzione di verosimiglianza e per la procedura di marginalizzazione.
+
+\subsection{Marginalizzazione}\label{subsec:marginalizzazione}
+Per calcolare la probabilità di un'osservazione $x$ a partire dal solo grafo di dipendenza $G$, è necessario marginalizzare rispetto alle variabili latenti in questione (ordinamento $\pi$ e stadio $k$). Infatti, la distribuzione di probabilità $P(x \mid G)$ fissati $\pi$ e $k$ è degenere\footnote{Una distribuzione si dice degenere se assegna tutta la probabilità a un singolo punto, quindi fissati le variabili latenti la variabile aleatoria diventa deterministica.} e può essere espressa come:
+\begin{equation}\label{eq:probabilita_condizionata}
+  P(x \mid G, \pi, k) = 
+  \begin{cases}
+    1, & \text{se } x = \text{prefix}(\pi, k) \\
+    0, & \text{altrimenti}
+  \end{cases}
+\end{equation}
+\myequation{Distribuzione condizionata di $x$ dato $G$, $\pi$ e $k$.}
+\noindent
+o, in forma compatta,
+\begin{equation}\label{eq:probabilita_condizionata_compatta}
+P(x \mid G, \pi, k) = \mathbf{1}\{x = \text{prefix}(\pi, k)\}
+\end{equation}
+\myequation{Forma compatta della distribuzione condizionata di $x$ dato $G$, $\pi$ e $k$.}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    event/.style={circle, draw=thesisPrimary!50, fill=thesisLight, minimum size=0.6cm, font=\small\bfseries, inner sep=0pt, thick, text=thesisPrimary!80},
+    active/.style={circle, draw=thesisAccent, fill=thesisAccent!85, text=white, minimum size=0.6cm, font=\small\bfseries, inner sep=0pt, thick},
+    arrow/.style={-Stealth, thick, thesisPrimary!40},
+    slider/.style={draw=thesisAccent!60, fill=thesisAccent!10, rounded corners=6pt, thick, dashed},
+    labelstyle/.style={font=\small\bfseries, text=thesisDark},
+    vector/.style={font=\small\ttfamily, text=thesisAccent, anchor=west}
+  ]
+    % k = 0
+    \node[labelstyle, anchor=east] at (-1.0, 0) {$k = 0$:};
+    \node[event] (A0) at (0, 0) {A};
+    \node[event] (C0) at (1.2, 0) {C};
+    \node[event] (B0) at (2.4, 0) {B};
+    \node[event] (D0) at (3.6, 0) {D};
+    \draw[arrow] (A0) -- (C0);
+    \draw[arrow] (C0) -- (B0);
+    \draw[arrow] (B0) -- (D0);
+    \node[vector] at (4.5, 0) {$\longrightarrow \quad x = (0, 0, 0, 0)$};
+
+    % k = 1
+    \node[labelstyle, anchor=east] at (-1.0, -1.1) {$k = 1$:};
+    \draw[slider] (-0.4, -1.5) rectangle (0.4, -0.7);
+    \node[active] (A1) at (0, -1.1) {A};
+    \node[event] (C1) at (1.2, -1.1) {C};
+    \node[event] (B1) at (2.4, -1.1) {B};
+    \node[event] (D1) at (3.6, -1.1) {D};
+    \draw[arrow] (A1) -- (C1);
+    \draw[arrow] (C1) -- (B1);
+    \draw[arrow] (B1) -- (D1);
+    \node[vector] at (4.5, -1.1) {$\longrightarrow \quad x = (1, 0, 0, 0)$};
+
+    % k = 2
+    \node[labelstyle, anchor=east] at (-1.0, -2.2) {$k = 2$:};
+    \draw[slider] (-0.4, -2.6) rectangle (1.6, -1.8);
+    \node[active] (A2) at (0, -2.2) {A};
+    \node[active] (C2) at (1.2, -2.2) {C};
+    \node[event] (B2) at (2.4, -2.2) {B};
+    \node[event] (D2) at (3.6, -2.2) {D};
+    \draw[arrow] (A2) -- (C2);
+    \draw[arrow] (C2) -- (B2);
+    \draw[arrow] (B2) -- (D2);
+    \node[vector] at (4.5, -2.2) {$\longrightarrow \quad x = (1, 0, 1, 0)$ \ \textbf{(Match!)}};
+
+    % k = 3
+    \node[labelstyle, anchor=east] at (-1.0, -3.3) {$k = 3$:};
+    \draw[slider] (-0.4, -3.7) rectangle (2.8, -2.9);
+    \node[active] (A3) at (0, -3.3) {A};
+    \node[active] (C3) at (1.2, -3.3) {C};
+    \node[active] (B3) at (2.4, -3.3) {B};
+    \node[event] (D3) at (3.6, -3.3) {D};
+    \draw[arrow] (A3) -- (C3);
+    \draw[arrow] (C3) -- (B3);
+    \draw[arrow] (B3) -- (D3);
+    \node[vector] at (4.5, -3.3) {$\longrightarrow \quad x = (1, 1, 1, 0)$};
+
+    % k = 4
+    \node[labelstyle, anchor=east] at (-1.0, -4.4) {$k = 4$:};
+    \draw[slider] (-0.4, -4.8) rectangle (4.0, -4.0);
+    \node[active] (A4) at (0, -4.4) {A};
+    \node[active] (C4) at (1.2, -4.4) {C};
+    \node[active] (B4) at (2.4, -4.4) {B};
+    \node[active] (D4) at (3.6, -4.4) {D};
+    \draw[arrow] (A4) -- (C4);
+    \draw[arrow] (C4) -- (B4);
+    \draw[arrow] (B4) -- (D4);
+    \node[vector] at (4.5, -4.4) {$\longrightarrow \quad x = (1, 1, 1, 1)$};
+
+  \end{tikzpicture}
+  \caption{Esempio di meccanismo del prefisso per l'ordinamento topologico $\pi = (A, C, B, D)$ (dal grafo in  \colorBox[thesisDark]{Figura \ref{fig:esempio_dag}}). La barra tratteggiata rappresenta lo "slider" dello stadio latente $k$ che determina gli eventi attivi (in bordeaux). A destra viene mostrato il vettore di osservazione binario $x$ risultante.}
+  \label{fig:slider_prefisso}
+\end{figure}
+
+
+La probabilità marginale di $x$ dato $G$ si ottiene quindi sommando il contributo di tutte le coppie latenti $(\pi, k)$:
+\[
+P(x \mid G) = \sum_{\pi} \sum_{k} P(x, \pi, k \mid G)
+\]
+Applicando la chain rule\footnote{La chain rule è un principio della probabilità che permette di scomporre una probabilità complessa in prodotti di probabilità condizionate.} si ha
+\[
+P(x, \pi, k \mid G) = P(x \mid G, \pi, k) P(k \mid \pi, G) P(\pi \mid G)
+\]
+Pertanto,
+\[
+P(x \mid G) = \sum_{\pi} \sum_{k} P(x \mid G, \pi, k) P(k \mid \pi, G) P(\pi \mid G)
+\]
+
+\paragraph{Assunzione di indipendenza tra $k$ e $\pi$.}
+Se assumiamo che $k$ sia indipendente da $\pi$ e da $G$, allora
+\[
+P(k \mid \pi, G) = P(k)
+\]
+e quindi la precedente espressione si semplifica a
+\[
+P(x \mid G) = \sum_{\pi} \sum_{k} P(x \mid \pi, k, G) P(k) P(\pi \mid G)
+\]
+
+\subsection{Likelihood del singolo campione}\label{subsec:likelihood_singolo_campione}
+Per calcolare la likelihood di un singolo campione $x$ dato il grafo di dipendenza $G$ è necessario valutare la probabilità marginale $P(x \mid G)$ come descritto nella sezione precedente (\colorBox[thesisDark]{Sezione \ref{subsec:marginalizzazione}}). Tuttavia non è necessario considerare tutti gli ordinamenti possibili, ma solo quelli compatibili con $G$. Definiamo quindi
+\begin{equation}\label{eq:ordinamenti_compatibili}
+      \mathcal{L}(G) =
+    \left\{
+    \pi \in \mathfrak{S}_n \;:\;
+    i \to j \in E \Longrightarrow \mathrm{pos}_{\pi}(j) < \mathrm{pos}_{\pi}(i)
+    \right\}
+\end{equation}
+\myequation{Insieme degli ordinamenti compatibili con un DAG $G$.}
+dove $\mathfrak{S}_n$ è l'insieme di tutte le permutazioni di $n$ elementi. In altre parole, $\mathcal{L}(G)$ è l'insieme degli ordinamenti topologici di $G$. Da qui si può riscrivere la probabilità marginale come
+\[
+P(x \mid G) = \sum_{\pi \in \mathcal{L}(G)} \sum_{k} P(x \mid G, \pi, k) P(k) P(\pi \mid G)
+\]
+sostituendo la definizione di $P(x \mid G, \pi, k)$ dalla \colorBox[thesisDark]{Equazione \ref{eq:probabilita_condizionata_compatta}} si ottiene
+\[
+P(x \mid G) = \sum_{\pi \in \mathcal{L}(G)} \sum_k \mathbf{1}\{x = \text{prefix}(\pi, k)\} P(k) P(\pi \mid G)
+\]
+Riordinando i termini, poiché $P(k)$ dipende solo da $k$ e $P(\pi \mid G)$ dipende solo da $\pi$, si ha
+\begin{equation}\label{eq:probabilita_marginale_finale}
+P(x \mid G) = \sum_k \big( P(k) \sum_{\pi \in \mathcal{L}(G)} \mathbf{1}\{x = \text{prefix}(\pi, k)\} P(\pi \mid G)\big)
+\end{equation}
+\myequation{Espressione finale della probabilità marginale di $x$ dato $G$.}
+
+
+\paragraph{Nota: validità del modello generativo.} La dimostrazione della validità del modello generativo, ovvero che $P(x \mid G)$ è una distribuzione di probabilità ben definita su $\{0, 1\}^n$ per ogni grafo di dipendenza $G$, si può trovare nell'\colorBox[thesisDark]{Appendice \ref{appendice:dimostrazioni:validita}}.
+
+\subsubsection*{Assunzione: ordinamenti equiprobabili}
+Se assumiamo che tutti gli ordinamenti topologici di $G$ siano equiprobabili, allora
+\[
+P(\pi \mid G) = \frac{1}{|\mathcal{L}(G)|}, \quad \forall \pi \in \mathcal{L}(G)
+\]
+e quindi si può riscrivere la probabilità marginale come
+\[
+P(x \mid G) = \sum_k \big( P(k) \frac{1}{|\mathcal{L}(G)|} \sum_{\pi \in \mathcal{L}(G)} \mathbf{1}\{x = \text{prefix}(\pi, k)\} \big)
+\]
+
+\subsubsection*{Assunzione: stadi equiprobabili}
+Se assumiamo che tutti gli stadi siano equiprobabili, ovvero che dato un grafo con $n$ nodi ogni valore di $k \in \{0, \dots, n\}$ abbia la stessa probabilità di essere scelto
+\[
+P(k) = \frac{1}{n+1}, \quad \forall k \in \{0, \dots, n\}
+\]
+allora la probabilità marginale si semplifica ulteriormente a
+\begin{equation}\label{eq:probabilita_marginale_equiprobabile}
+P(x \mid G) = \frac{1}{n+1} \frac{1}{|\mathcal{L}(G)|} \sum_k \sum_{\pi \in \mathcal{L}(G)} \mathbf{1}\{x = \text{prefix}(\pi, k)\}
+\end{equation}
+\myequation{Probabilità marginale di $x$ dato $G$ sotto l'assunzione di stadi equiprobabili.}
+
+Si potrebbe anche interpretare la formula del modello come
+\[
+P(x \mid G) = \frac{\text{\#numero di ordinamenti compatibili con }x \cap \mathcal{L}(G)}{(n+1)| \mathcal{L}(G)|}
+\]
+
+\section{Problema di Ricostruzione}\label{sec:problema_ricostruzione}
+Il problema di ricostruzione del grafo di dipendenza a partire da un dataset di osservazioni $x^{(1)}, \dots, x^{(M)}$ può essere affrontato massimizzando la likelihood del dataset rispetto al grafo $G$.
+
+\subsection{Likelihood del Dataset}\label{subsec:likelihood_dataset}
+Assumendo che le osservazioni siano indipendenti e identicamente distribuite (i.i.d.), la likelihood del dataset è data dal prodotto delle probabilità marginali di ciascuna osservazione:
+\begin{equation}\label{eq:likelihood_dataset}
+  P(\mathcal{D} \mid G) = \prod _{m=1}^M P(x^{(m)} \mid G) \Rightarrow \log P(\mathcal{D} \mid G) = \sum_{m=1}^M \log P(x^{(m)} \mid G)
+\end{equation}
+\myequation{Likelihood del dataset $\mathcal{D}$ dato il grafo di dipendenza $G$ e sua forma logaritmica.}
+
+Questo perché le osservazioni sono considerate indipendenti, quindi la probabilità congiunta di tutte le osservazioni è il prodotto delle probabilità individuali. La trasformazione logaritmica viene utilizzata per semplificare i calcoli e, più avanti nell'implementazione software, per non andare incontro a problemi di underflow numerico quando si moltiplicano molte probabilità piccole.
+
+\subsection{Massimizzazione della Likelihood}\label{subsec:max_likelihood}
+Il grafo di dipendenza $G$ che massimizza la likelihood del dataset è quello che meglio spiega le osservazioni secondo il modello generativo. Utilizzando la formula del modello nell'\colorBox[thesisDark]{Equazione \ref{eq:probabilita_marginale_equiprobabile}} otteniamo:
+\begin{equation}\label{eq:likelihood_dataset_finale}
+  \hat{G} = \argmax_G \sum_{m=1}^M \log P(x^{(m)} \mid G)
+\end{equation}
+\myequation{Grafo di dipendenza $\hat{G}$ che massimizza la likelihood del dataset.}
+
+\paragraph{Ripetizioni nel dataset.}
+Nel dataset potrebbero trovarsi più osservazioni identiche, esistendo diversi ordinamenti topologici che possono generare la stessa osservazione. Indichiamo con $\mathcal{X}_{\text{obs}}$ l'insieme delle osservazioni uniche presenti nel dataset, e con $c(x)$ la frequenza di ciascuna osservazione $x$ in $\mathcal{X}_{\text{obs}}$. Allora la likelihood del dataset può essere riscritta come
+\[
+P(\mathcal{D} \mid G) = \prod_{x \in \mathcal{X}_{\text{obs}}} P(x \mid G)^{c(x)}
+\]
+Di conseguenza, trasformiamo l'\colorBox[thesisDark]{Equazione \ref{eq:likelihood_dataset}} in:
+\begin{equation}\label{eq:likelihood_dataset_frequenze}
+  \hat{G} = \argmax_G \sum_{x \in \mathcal{X}_{\text{obs}}} c(x) \log P(x \mid G)
+\end{equation}
+\myequation{Grafo di dipendenza $\hat{G}$ che massimizza la likelihood del dataset considerando le frequenze delle osservazioni.}
+
+\noindent
+che verrà implementata nell'\colorBox[thesisDark]{Algoritmo \ref{alg:bruteforce}}.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.98\textwidth}{!}{%
+    \begin{tikzpicture}[
+      boxBlue/.style={draw=thesisBlue, fill=thesisBlueLight!30, rounded corners=8pt, line width=0.8pt, align=center},
+      boxYellow/.style={draw=thesisTan!90, fill=thesisYellowLight!60, rounded corners=8pt, line width=0.8pt, align=center},
+      boxAccent/.style={draw=thesisAccent!80, fill=thesisAccent!8, rounded corners=8pt, line width=0.8pt, align=center},
+      gnodeBlue/.style={circle, draw=thesisBlue, fill=thesisBlueLight!60, minimum size=0.55cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      gnodeAccent/.style={circle, draw=thesisAccent, fill=thesisAccent!20, minimum size=0.55cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      arrowG/.style={-Stealth, thick, thesisPrimary},
+      arrowExtra/.style={-Stealth, line width=1.4pt, thesisAccent},
+      arrowFlow/.style={-Stealth, line width=1.3pt, thesisSecondary!80!black},
+      title/.style={font=\bfseries\small, text=thesisDark},
+      subtitle/.style={font=\tiny\itshape, text=thesisSecondary!90!black},
+      mathNode/.style={font=\tiny\ttfamily, align=left}
+    ]
+
+      % ==========================================
+      % 1. GRAFO REALE G* (Sinistra)
+      % ==========================================
+      \draw[boxBlue] (0.0, 0.6) rectangle (4.0, 4.4);
+      \node[title] at (2.0, 4.05) {Grafo Reale $G^*$};
+      \node[subtitle] at (2.0, 3.7) {(Ground Truth)};
+
+      % Nodi di G*
+      \node[gnodeBlue] (A1) at (0.7, 2.3) {$A$};
+      \node[gnodeBlue] (B1) at (2.0, 2.8) {$B$};
+      \node[gnodeBlue] (C1) at (2.0, 1.4) {$C$};
+      \node[gnodeBlue] (D1) at (3.3, 2.1) {$D$};
+
+      % Archi di G* (Dipendenze)
+      \draw[arrowG] (B1) -- (A1);
+      \draw[arrowG] (C1) -- (A1);
+      \draw[arrowG] (D1) -- (B1);
+      \draw[arrowG] (D1) -- (C1);
+
+
+      % FRECCIA 1: GENERAZIONE DATASET
+      \draw[arrowFlow] (4.15, 2.3) -- (5.35, 2.3) 
+        node[midway, above=2pt, font=\tiny\bfseries, thesisDark, align=center] {Processo\\Generativo};
+
+
+      % ==========================================
+      % 2. DATASET OSSERVATO D (Centro)
+      % ==========================================
+      \draw[boxYellow] (5.5, 0.6) rectangle (9.7, 4.4);
+      \node[title] at (7.6, 4.05) {Dataset Osservato $\mathcal{D}$};
+      \node[subtitle] at (7.6, 3.7) {(Frequenze stocastiche $c(x)$)};
+
+      \node[mathNode] at (7.6, 2.1) {
+        $x_1 = [1,0,0,0] \implies c(x_1) = 15$ \\[3pt]
+        $x_2 = [1,1,0,0] \implies c(x_2) = 12$ \\[3pt]
+        $x_3 = [1,0,1,0] \implies c(x_3) = 10$ \\[3pt]
+        $x_4 = [1,1,1,1] \implies c(x_4) = 18$
+      };
+
+
+      % FRECCIA 2: OTTIMIZZAZIONE LIKELIHOOD
+      \draw[arrowFlow] (9.85, 2.3) -- (11.05, 2.3) 
+        node[midway, above=2pt, font=\tiny\bfseries, thesisDark, align=center] {Stima\\$\arg\max_G$};
+
+
+      % ==========================================
+      % 3. GRAFO DI MASSIMA LIKELIHOOD G_hat (Destra)
+      % ==========================================
+      \draw[boxAccent] (11.2, 0.6) rectangle (15.2, 4.4);
+      \node[title] at (13.2, 4.05) {Grafo Stimato $\hat{G}$};
+      \node[subtitle, text=thesisAccent!90!black] at (13.2, 3.7) {(Massimizzatore Likelihood)};
+
+      % Nodi di G_hat
+      \node[gnodeAccent] (A2) at (11.9, 2.3) {$A$};
+      \node[gnodeAccent] (B2) at (13.2, 2.8) {$B$};
+      \node[gnodeAccent] (C2) at (13.2, 1.4) {$C$};
+      \node[gnodeAccent] (D2) at (14.5, 2.1) {$D$};
+
+      % Archi di G_hat (con arco extra in bordeaux)
+      \draw[arrowG] (B2) -- (A2);
+      \draw[arrowG] (C2) -- (A2);
+      \draw[arrowG] (D2) -- (B2);
+      \draw[arrowG] (D2) -- (C2);
+      \draw[arrowExtra] (D2) to[bend left=25] node[above=-2pt, font=\tiny\bfseries, thesisAccent] {+} (A2);
+
+    \end{tikzpicture}
+  }
+  \caption{Confronto concettuale tra il grafo generatore reale $G^*$ (\emph{a sinistra}) e il grafo di massima likelihood $\hat{G}$ (\emph{a destra}). A causa delle fluttuazioni stocastiche nel dataset osservato $\mathcal{D}$ (\emph{al centro}), la struttura che massimizza la likelihood può introdurre o riorganizzare archi (evidenziati in bordeaux), dimostrando che il modello stimato non coincide necessariamente con la ground truth reale.}
+  \label{fig:confronto_grafo_reale_stimato}
+\end{figure}
+
+\paragraph{Nota: grafo con massima likelihood.} 
+Il grafo di dipendenza che massimizza la likelihood del dataset è quello che meglio spiega le osservazioni secondo il modello generativo. Non è però detto che sia il grafo di partenza da ricostruire (si veda esempio in \colorBox[thesisDark]{Figura \ref{fig:confronto_grafo_reale_stimato}}). Infatti, a causa della natura probabilistica del processo generativo, è possibile che il grafo originale non sia quello che massimizza la likelihood, soprattutto se il dataset è limitato o se le osservazioni sono rumorose. Per un'analisi teorica formale sul problema dell'identificabilità e sulla presenza di grafi strutturalmente diversi ma osservazionalmente indistinguibili, si veda l'\colorBox[thesisDark]{Appendice \ref{chap:appendice_classi_equivalenza}} e la relativa rappresentazione nello schema della \colorBox[thesisDark]{Figura \ref{fig:problema_identificabilita_mappatura}}.
+
+\section{Estensione ai Dati Continui}\label{sec:estensione_dati_continui}
+
+La formalizzazione del problema descritta finora assume che lo stato di ciascun evento sia direttamente osservabile come valore binario $x_i \in \{0, 1\}$. Quando si opera con osservazioni vettoriali continue $x \in \mathbb{R}^n$, si adotta la modellazione probabilistica a due componenti descritta nell'Event-Based Model classico (si veda \colorBox[thesisDark]{Capitolo~\ref{chap:interludio_baseline}}), dove ogni feature $i$ è caratterizzata dalle densità di probabilità $f_i(x_i)$ (stato attivo) e $g_i(x_i)$ (stato inattivo).
+
+Per consentire l'ottimizzazione su grafi tramite rilassamenti differenziabili (descritti nel \colorBox[thesisDark]{Capitolo~\ref{cap:ottimizzazione}}), la verosimiglianza di un'osservazione continua condizionata all'ordinamento topologico $\pi$ e allo stadio $k$ deve essere riscritta in modo da isolare il contributo individuale di ciascun evento attivo. 
+
+Moltiplicando e dividendo la verosimiglianza per il termine baseline di inattività $\prod_{i=1}^n g_i(x_i)$ e applicando l'operatore logaritmico, si ricava la formulazione in termini di \textbf{log-likelihood ratio}:
+\begin{equation}\label{eq:ebm_pointwise_log_continuous}
+    \log p(x \mid \pi, k) = \sum_{i=1}^n \log g_i(x_i) + \sum_{i:\, \pi_i \le k} \log \frac{f_i(x_i)}{g_i(x_i)}
+\end{equation}
+\myequation{Log-likelihood del singolo campione continuo espressa come log-likelihood ratio.}
+
+La riscrittura~\eqref{eq:ebm_pointwise_log_continuous} scompone la verosimiglianza del campione in due componenti distinte:
+\begin{enumerate}
+    \item Una componente di \textbf{baseline} $\sum_{i=1}^n \log g_i(x_i)$, costante e indipendente dall'ordinamento temporale degli eventi.
+    \item Una componente additiva costituita dai soli \textbf{rapporti di verosimiglianza} $\log \frac{f_i(x_i)}{g_i(x_i)}$ per gli eventi inclusi nel prefisso topologico di lunghezza $k$.
+\end{enumerate}
+
+Questa scomposizione è concettualmente fondamentale: essa trasforma il problema di stima continua in una sommatoria pesata sull'indicatore di prefisso $\mathbf{1}\{\pi_i \le k\}$, creando il ponte matematico necessario per sostituire l'indicatore discreto con il prefisso morbido differenziabile tramite l'operatore di Sinkhorn nel \colorBox[thesisDark]{Capitolo~\ref{cap:ottimizzazione}}.

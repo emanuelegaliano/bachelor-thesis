@@ -1,0 +1,458 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Dati Sintetici}\label{cap:dati_sintetici}
+
+\lettrine{P}{er} validare l'efficacia dei modelli generativi e l'accuratezza delle procedure di ottimizzazione proposte per la ricostruzione delle traiettorie di progressione patologica, è indispensabile disporre di un ambiente sperimentale controllato. A differenza dei dataset clinici reali, che sono intrinsecamente affetti da dati mancanti, rumore di misura incontrollabile e assenza di una verità fondamentale (\emph{ground truth}) sull'ordinamento degli eventi e sullo stadio clinico dei pazienti, i dati sintetici offrono un terreno di prova ideale. Essi consentono di quantificare con rigore matematico la sensibilità dei modelli a diversi livelli di rumore, la stabilità dell'inferenza rispetto alla complessità topologica dei vincoli e la robustezza alle violazioni delle ipotesi distribuzionali.
+
+In questo capitolo viene dettagliata la metodologia utilizzata per la simulazione e la generazione di tali dati sintetici, prendendo come riferimento l'implementazione del simulatore del framework. La prima parte definisce la rappresentazione matematica e strutturale del grafo di dipendenza. La seconda descrive l'algoritmo stocastico impiegato per la sintesi casuale dei grafi. Successivamente, viene introdotta la costruzione dello spazio degli stati ammissibili tramite il formalismo del \texttt{TSortGraph}. Infine, vengono presentati i modelli di campionamento delle traiettorie binarie latenti e i meccanismi di osservazione continua, con particolare enfasi sul modello gaussiano perturbato (\emph{jittered}) impiegato per le analisi di robustezza.
+
+\section{Rappresentazione del Grafo di Dipendenza}\label{sec:rappresentazione_dag_sintetici}
+
+La progressione temporale di una patologia viene descritta mediante relazioni di precedenza temporale tra eventi discreti. Tale struttura viene formalizzata matematicamente come un Grafo Diretto Aciclico (DAG), indicato con $G_{\text{int}} = (V_{\text{int}}, E_{\text{int}})$, dove:
+\begin{itemize}
+    \item $V_{\text{int}} = \{v_1, v_2, \dots, v_n\}$ rappresenta l'insieme dei nodi interni, ciascuno associato ad un evento patologico specifico (ad esempio, la positivizzazione di un biomarcatore o l'insorgenza di un deficit cognitivo).
+    \item $E_{\text{int}} \subseteq V_{\text{int}} \times V_{\text{int}}$ è l'insieme degli archi orientati. Un arco $u \to v$ indica che l'evento $u$ è un \textbf{prerequisito diretto} dell'evento $v$. Di conseguenza, $v$ non può verificarsi finché $u$ non si è già attivato.
+\end{itemize}
+
+Per standardizzare il flusso di attivazione e preservare la coerenza computazionale durante le fasi di inferenza e visualizzazione, al grafo interno vengono affiancati due nodi speciali detti \textbf{nodi terminali} (o sentinelle):
+\begin{enumerate}
+    \item \textbf{START} (indicato con $S$): rappresenta lo stato iniziale del sistema in cui nessun evento patologico si è ancora verificato. Viene collegato con archi uscenti a tutti i nodi interni che non possiedono prerequisiti (ovvero le sorgenti del DAG interno).
+    \item \textbf{END} (indicato con $E$): rappresenta lo stato terminale in cui tutti gli eventi patologici del sistema si sono realizzati. Riceve archi entranti da tutti i nodi interni che non hanno successori (ovvero i pozzi del DAG interno).
+\end{enumerate}
+
+Questa estensione definisce il grafo completo $G = (V, E)$, con $V = V_{\text{int}} \cup \{S, E\}$. Tali nodi terminali garantiscono che il grafo possieda un'unica sorgente globale ed un unico pozzo globale, mantenendo la struttura debolmente connessa e visualizzabile, senza tuttavia alterare la semantica dei dati osservabili, la quale rimane definita esclusivamente sui nodi interni $V_{\text{int}}$.
+
+\subsection{Stato del Sistema e Condizione di Ammissibilità}\label{subsec:stato_sistema_ammissibilita}
+Dato un DAG di dipendenza, lo stato di un soggetto ad un determinato istante può essere rappresentato come un vettore binario $x \in \{0, 1\}^n$, dove la componente $x_i = 1$ indica che l'evento $i$-esimo si è verificato, mentre $x_i = 0$ indica lo stato inattivo. 
+
+Definendo l'insieme degli eventi attivi per lo stato $x$ come $S_x = \{i \in V_{\text{int}} : x_i = 1\}$, lo stato $x$ si definisce \textbf{ammissibile} se e solo se è chiuso rispetto alle relazioni di dipendenza espresse dal grafo. Questa condizione di chiusura è introdotta formalmente nella \colorBox[thesisDark]{Sezione \ref{subsec:chiusura_dipendenze}}. Quando questa proprietà è soddisfatta, lo stato rispetta la struttura logica imposta dal DAG. Il numero di stati ammissibili è tipicamente molto inferiore rispetto allo spazio completo delle combinazioni binarie possibili ($2^n$), riflettendo i vincoli biologici della progressione della malattia.
+
+\section{Generazione Casuale di Grafi di Dipendenza}\label{sec:generazione_casuale_dag_sintetici}
+
+La conduzione di esperimenti di validazione richiede la generazione di grafi sintetici aventi proprietà topologiche differenti. Il simulatore implementa un algoritmo stocastico che controlla la densità e la connettività del grafo generato a partire da due parametri principali: il numero di nodi $n$ e il grado medio target $d$ (o alternativamente la densità target $\rho$, definita come la frazione di archi presenti rispetto al massimo numero teorico).
+
+\noindent
+Il processo di generazione casuale segue una sequenza definita di passi:
+\begin{enumerate}
+    \item \textbf{Ordinamento Topologico Latente}: Viene generata una permutazione casuale dei nodi interni, che funge da ordinamento topologico fondamentale latente. Per escludere a priori la formazione di cicli, qualsiasi arco inserito nel grafo dovrà essere diretto in avanti rispetto a tale sequenza (ossia da un nodo a indice minore verso uno a indice maggiore).à
+    \item \textbf{Connettività Debole Garantita}: Al fine di assicurare che il grafo non contenga componenti isolate, per ciascun nodo $j$ posizionato dall'indice $1$ a $n-1$ nell'ordinamento latente, viene selezionato in modo uniforme un predecessore $i \in \{0, \dots, j-1\}$. Viene quindi aggiunto al grafo l'arco orientato $i \to j$. Questo passaggio definisce un albero di copertura orientato in avanti che rende il grafo debolmente connesso.
+    \item \textbf{Aggiunta di Archi Aggiuntivi}: Il numero totale di archi desiderato viene determinato a partire dal grado medio target $d$:
+    \begin{equation}\label{eq:archi_target}
+        E_{\text{target}} = \text{round}\left( \frac{d \cdot n}{2} \right)
+    \end{equation}
+    \myequation{Calcolo del numero di archi target}
+    Se il numero di archi inseriti nella fase di connettività è inferiore a $E_{\text{target}}$, il simulatore estrae uniformemente dall'insieme delle coppie dirette in avanti non ancora collegate ulteriori archi, fino al raggiungimento della soglia $E_{\text{target}}$ (o del massimo numero di archi aciclici $n(n-1)/2$).
+    \item \textbf{Raccordo dei Nodi Terminali}: Identificate le sorgenti interne (nodi senza prerequisiti interni) e i pozzi interni (nodi senza successori interni), vengono inseriti i collegamenti strutturali da $S$ alle sorgenti e dai pozzi a $E$.
+\end{enumerate} 
+
+Mentre il DAG esprime i vincoli locali di precedenza, lo spazio globale delle traiettorie ammissibili può essere esplicitato attraverso una struttura secondaria denominata \textbf{Topological Sort Graph} (\texttt{TSortGraph}), introdotta da \colorBox{\cite{Dvornik2022Graph2Vid} \citeauthor{Dvornik2022Graph2Vid}}.
+
+\medskip
+\noindent
+Il \texttt{TSortGraph} è un grafo orientato in cui:
+\begin{itemize}
+    \item Ogni \textbf{nodo} rappresenta uno stato binario ammissibile $S_x \subseteq V_{\text{int}}$.
+    \item La radice corrisponde allo stato iniziale $\emptyset$ (nessun evento attivo).
+    \item Il pozzo corrisponde allo stato finale contenente tutti gli eventi interni $V_{\text{int}}$.
+    \item Un \textbf{arco diretto} unisce lo stato $S_1$ allo stato $S_2$ se e solo se $S_2 = S_1 \cup \{v\}$ per un singolo evento $v \in V_{\text{int}}$. Ciò implica che $v$ deve essere attivabile a partire da $S_1$, ovvero che tutti i suoi prerequisiti siano già attivi in $S_1$ ($\text{prereq}(v) \subseteq S_1$).
+\end{itemize}
+
+Ogni cammino che collega la radice $\emptyset$ al pozzo $V_{\text{int}}$ nel \texttt{TSortGraph} descrive un ordinamento topologico completo e valido del DAG originario. I nodi intermedi del cammino corrispondono ai prefissi di tale ordinamento. La visualizzazione dettagliata del processo di costruzione incrementale del \texttt{TSortGraph} a partire da un semplice DAG è mostrata nella \colorBox[thesisDark]{Figura \ref{fig:tsortgraph_example}}.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{
+    \begin{tikzpicture}[
+        scale=0.85, every node/.style={transform shape},
+        dag_nodeA/.style={circle, draw=thesisBlue!80!black, fill=thesisBlueLight, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        dag_nodeB/.style={circle, draw=thesisYellow!80!black, fill=thesisYellowLight, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        dag_nodeC/.style={circle, draw=thesisGreen!80!black, fill=thesisGreenLight, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        dag_nodeD/.style={circle, draw=thesisTan!80!black, fill=thesisTanLight, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        terminal_node/.style={circle, draw=thesisPrimary, fill=thesisSecondary!20, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        state_nodeS/.style={circle, draw=thesisSecondary!80!black, fill=thesisSecondary!15, minimum size=1.6cm, font=\scriptsize\bfseries, inner sep=0.5pt, thick},
+        state_nodeA/.style={circle, draw=thesisBlue!80!black, fill=thesisBlueLight, minimum size=1.6cm, font=\scriptsize\bfseries, inner sep=0.5pt, thick},
+        state_nodeB/.style={circle, draw=thesisYellow!80!black, fill=thesisYellowLight, minimum size=1.6cm, font=\scriptsize\bfseries, inner sep=0.5pt, thick},
+        state_nodeC/.style={circle, draw=thesisGreen!80!black, fill=thesisGreenLight, minimum size=1.6cm, font=\scriptsize\bfseries, inner sep=0.5pt, thick},
+        state_nodeD/.style={circle, draw=thesisTan!80!black, fill=thesisTanLight, minimum size=1.6cm, font=\scriptsize\bfseries, inner sep=0.5pt, thick},
+        end_state_node/.style={circle, draw=thesisPrimary, fill=thesisSecondary!20, minimum size=1.0cm, font=\scriptsize\bfseries, inner sep=1pt, thick},
+        step_box/.style={draw=thesisPrimary, fill=thesisSecondary!10, minimum size=0.5cm, font=\scriptsize\bfseries, inner sep=2pt, thick},
+        arrow/.style={-Stealth, thick, thesisPrimary}
+    ]
+        % Panel 0: The DAG (Archi rivolti verso l'alto per le dipendenze)
+        \begin{scope}[shift={(0,0)}]
+            \node[step_box] at (-1.8, 2.2) {0};
+            \node[terminal_node] (S) at (0, 2.2) {S};
+            \node[dag_nodeA] (A) at (0, 0.4) {A};
+            \node[dag_nodeB] (B) at (-1.0, -1.4) {B};
+            \node[dag_nodeC] (C) at (1.0, -1.4) {C};
+            \node[dag_nodeD] (D) at (0, -3.2) {D};
+            \node[terminal_node] (E) at (0, -5.0) {E};
+            \draw[arrow] (E) -- (D);
+            \draw[arrow] (D) -- (B);
+            \draw[arrow] (D) -- (C);
+            \draw[arrow] (B) -- (A);
+            \draw[arrow] (C) -- (A);
+            \draw[arrow] (A) -- (S);
+        \end{scope}
+
+        % Panel 1 (Archi rivolti verso il basso)
+        \begin{scope}[shift={(6.0,0)}]
+            \node[step_box] at (-1.8, 2.2) {1};
+            \node[state_nodeS] (S0) at (0, 2.2) {s, $\emptyset$};
+            \node[state_nodeA] (S1) at (0, 0.0) {A, $\{A\}$};
+            \draw[arrow] (S0) -- (S1);
+        \end{scope}
+
+        % Panel 2 (Archi rivolti verso il basso)
+        \begin{scope}[shift={(12.0,0)}]
+            \node[step_box] at (-1.8, 2.2) {2};
+            \node[state_nodeS] (S0) at (0, 2.2) {s, $\emptyset$};
+            \node[state_nodeA] (S1) at (0, 0.0) {A, $\{A\}$};
+            \node[state_nodeB] (S2B) at (-1.2, -2.2) {B, $\{A,B\}$};
+            \node[state_nodeC] (S2C) at (1.2, -2.2) {C, $\{A,C\}$};
+            \draw[arrow] (S0) -- (S1);
+            \draw[arrow] (S1) -- (S2B);
+            \draw[arrow] (S1) -- (S2C);
+        \end{scope}
+
+        % Panel 3 (Archi rivolti verso il basso)
+        \begin{scope}[shift={(0,-9.5)}]
+            \node[step_box] at (-1.8, 2.2) {3};
+            \node[state_nodeS] (S0) at (0, 2.2) {s, $\emptyset$};
+            \node[state_nodeA] (S1) at (0, 0.0) {A, $\{A\}$};
+            \node[state_nodeB] (S2B) at (-1.2, -2.2) {B, $\{A,B\}$};
+            \node[state_nodeC] (S2C) at (1.2, -2.2) {C, $\{A,C\}$};
+            \node[state_nodeC] (S3C) at (-1.2, -4.4) {C, $\{A,B,C\}$};
+            \node[state_nodeB] (S3B) at (1.2, -4.4) {B, $\{A,B,C\}$};
+            \draw[arrow] (S0) -- (S1);
+            \draw[arrow] (S1) -- (S2B);
+            \draw[arrow] (S1) -- (S2C);
+            \draw[arrow] (S2B) -- (S3C);
+            \draw[arrow] (S2C) -- (S3B);
+        \end{scope}
+
+        % Panel 4 (Archi rivolti verso il basso)
+        \begin{scope}[shift={(6.0,-9.5)}]
+            \node[step_box] at (-1.8, 2.2) {4};
+            \node[state_nodeS] (S0) at (0, 2.2) {s, $\emptyset$};
+            \node[state_nodeA] (S1) at (0, 0.0) {A, $\{A\}$};
+            \node[state_nodeB] (S2B) at (-1.2, -2.2) {B, $\{A,B\}$};
+            \node[state_nodeC] (S2C) at (1.2, -2.2) {C, $\{A,C\}$};
+            \node[state_nodeC] (S3C) at (-1.2, -4.4) {C, $\{A,B,C\}$};
+            \node[state_nodeB] (S3B) at (1.2, -4.4) {B, $\{A,B,C\}$};
+            \node[state_nodeD] (S4) at (0, -6.6) {D, $\{A,B,C,D\}$};
+            \draw[arrow] (S0) -- (S1);
+            \draw[arrow] (S1) -- (S2B);
+            \draw[arrow] (S1) -- (S2C);
+            \draw[arrow] (S2B) -- (S3C);
+            \draw[arrow] (S2C) -- (S3B);
+            \draw[arrow] (S3C) -- (S4);
+            \draw[arrow] (S3B) -- (S4);
+        \end{scope}
+
+        % Panel 5 (Archi rivolti verso il basso)
+        \begin{scope}[shift={(12.0,-9.5)}]
+            \node[step_box] at (-1.8, 2.2) {5};
+            \node[state_nodeS] (S0) at (0, 2.2) {s, $\emptyset$};
+            \node[state_nodeA] (S1) at (0, 0.0) {A, $\{A\}$};
+            \node[state_nodeB] (S2B) at (-1.2, -2.2) {B, $\{A,B\}$};
+            \node[state_nodeC] (S2C) at (1.2, -2.2) {C, $\{A,C\}$};
+            \node[state_nodeC] (S3C) at (-1.2, -4.4) {C, $\{A,B,C\}$};
+            \node[state_nodeB] (S3B) at (1.2, -4.4) {B, $\{A,B,C\}$};
+            \node[state_nodeD] (S4) at (0, -6.6) {D, $\{A,B,C,D\}$};
+            \node[end_state_node] (S5) at (1.8, -6.6) {E};
+            \draw[arrow] (S0) -- (S1);
+            \draw[arrow] (S1) -- (S2B);
+            \draw[arrow] (S1) -- (S2C);
+            \draw[arrow] (S2B) -- (S3C);
+            \draw[arrow] (S2C) -- (S3B);
+            \draw[arrow] (S3C) -- (S4);
+            \draw[arrow] (S3B) -- (S4);
+            \draw[arrow] (S4) -- (S5);
+        \end{scope}
+    \end{tikzpicture}
+    }
+    \caption{Esempio di costruzione incrementale del \texttt{TSortGraph}. Ogni nodo rappresenta uno stato ammissibile, cioè un insieme di eventi già attivi.}
+    \label{fig:tsortgraph_example}
+\end{figure}
+
+\section{Campionamento dei Dati Sintetici}\label{sec:campionamento_dati_sintetici}
+
+Una volta definito il grafo delle dipendenze e lo spazio degli stati ammissibili ad esso associati, l'obiettivo operativo del simulatore risiede nella produzione di dataset sintetici. Tali dati vengono generati attraverso un processo di campionamento a due stadi: la \textbf{selezione} di una traiettoria ammissibile discreta (maschera binaria latente) e la successiva \textbf{applicazione} di un modello di osservazione per la produzione di biomarcatori continui affetti da rumore.
+
+\subsection{Campionamento delle Maschere Binarie}\label{subsec:campionamento_maschere_sintetiche}
+
+Il campionamento delle traiettorie discrete non si basa su una stratificazione a livelli rigidi del DAG, bensì sulla selezione di prefissi di ordinamenti topologici validi. Questa scelta garantisce che ogni campione simuli un soggetto in cui gli eventi patologici si sono succeduti rispettando tutte le dipendenze strutturali.
+
+Il meccanismo di campionamento di una singola maschera si sviluppa in tre fasi:
+\begin{enumerate}
+    \item \textbf{Selezione dell'Ordinamento}: Viene estratto in modo uniforme un ordinamento topologico valido dei nodi interni del DAG, indicato con la sequenza $\pi = (\pi_1, \pi_2, \dots, \pi_n) \in \Pi(G_{\text{int}})$.
+    \item \textbf{Estrazione dello Stadio}: Viene campionato uniformemente un indice di stadio $k$ nell'intervallo $[k_{\text{start}}, n]$, dove $n$ è il numero di eventi totali. Il parametro $k_{\text{start}}$ è tipicamente impostato a $0$ se si desidera includere nello studio soggetti sani (stadio zero, in cui nessun biomarcatore è positivo), oppure a $1$ se si assume che la patologia sia già avviata.
+    \item \textbf{Costruzione della Maschera}: Si definisce il vettore binario latente $x \in \{0, 1\}^n$ in cui risultano attivi solo i nodi facenti parte del prefisso di lunghezza $k$:
+    \begin{equation}\label{eq:maschera_prefisso}
+        x_i = \begin{cases}
+            1 & \text{se } i \in \{\pi_1, \dots, \pi_k\} \\
+            0 & \text{altrimenti}
+        \end{cases}
+    \end{equation}
+    \myequation{Maschera binaria da prefisso topologico}
+\end{enumerate}
+
+Il simulatore supporta due modalità di generazione:
+\begin{itemize}
+    \item \textbf{Campionamento Stocastico}: Consente di generare coorti di dimensione arbitraria $M$ campionando ripetutamente e in modo indipendente coppie $(\pi, k)$ tramite un generatore di numeri pseudocasuali.
+    \item \textbf{Enumerazione Esatta}: Per analisi numeriche precise su grafi di ridotte dimensioni, il simulatore può produrre sistematicamente l'intera popolazione esaustiva dei prefissi possibili. Vengono generate tutte le combinazioni possibili di ordinamento topologico $\pi$ e stadio $k$, memorizzando ciascun risultato in una struttura record dedicata.
+\end{itemize}
+
+\subsection{Modelli di Osservazione per la Generazione di Dati Continui}\label{subsec:modelli_osservazione_sintetici}
+
+Nello scenario clinico reale, lo stato biologico di un paziente non è direttamente accessibile sotto forma di etichetta binaria, ma deve essere dedotto da misure fisiche continue (come volumi cerebrali da risonanza magnetica). Per riprodurre questa dinamica, il simulatore applica un modello di osservazione che mappa la maschera binaria latente $x$ in un vettore di misure continue $y \in \mathbb{R}^n$.
+
+\paragraph{Modello Gaussiano Bimodale Condizionato.}
+La formulazione standard assume che, condizionatamente allo stato latente del singolo biomarcatore $x_i$, la misura continua $y_i$ segua una distribuzione normale. Ciascun biomarcatore $i$ possiede due parametri caratteristici (media e deviazione standard) per lo stato sano (inattivo) e per lo stato patologico (attivo):
+\begin{equation}\label{eq:gaussian_obs_model}
+    p(y_i \mid x_i) = \begin{cases}
+        \mathcal{N}(y_i \mid \mu_{\text{active}}[i], \sigma_{\text{active}}[i]) & \text{se } x_i = 1 \\
+        \mathcal{N}(y_i \mid \mu_{\text{inactive}}[i], \sigma_{\text{inactive}}[i]) & \text{se } x_i = 0
+    \end{cases}
+\end{equation}
+\myequation{Distribuzione condizionata del biomarcatore continuo}
+
+\paragraph{Modello Gaussiano Perturbato (\emph{Jittered}).}
+Al fine di condurre analisi di robustezza sull'efficacia dell'ottimizzazione e valutare l'impatto di un'errata specificazione dei modelli di mistura (ad esempio quando le medie stimate del GMM iniziale deviano dalla realtà biologica), il simulatore implementa il modello gaussiano perturbato.
+
+In questa variante, i parametri di media e varianza del modello bimodale subiscono una perturbazione stocastica singola durante l'inizializzazione del modello di simulazione. La perturbazione per il biomarcatore $i$-esimo viene calibrata sulla distanza tra le medie delle due componenti, scalata da un coefficiente di jittering $\sigma_{\text{jitter}}$:
+\begin{enumerate}
+    \item Si calcola la differenza assoluta tra le medie delle due componenti:
+    \[
+        \text{diff}_i = |\mu_{\text{active}}[i] - \mu_{\text{inactive}}[i]|
+    \]
+    \item Si definisce la scala del rumore strutturale per il nodo $i$-esimo:
+    \[
+        \text{scale}_i = \sigma_{\text{jitter}} \cdot \text{diff}_i
+    \]
+    \item I parametri di media e deviazione standard vengono perturbati addizionando rumore gaussiano standardizzato:
+    \[
+        \begin{aligned}
+            \mu_{\text{active, jittered}}[i] &= \mu_{\text{active}}[i] + \epsilon_{\mu, a}^{(i)} \cdot \text{scale}_i \\
+            \mu_{\text{inactive, jittered}}[i] &= \mu_{\text{inactive}}[i] + \epsilon_{\mu, i}^{(i)} \cdot \text{scale}_i \\
+            \sigma_{\text{active, jittered}}[i] &= \max\left(\sigma_{\text{active}}[i] + \epsilon_{\sigma, a}^{(i)} \cdot \text{scale}_i, \, \text{EPS\_PROB}\right)
+        \end{aligned}
+    \]
+    dove $\epsilon_{\mu, a}^{(i)}, \epsilon_{\mu, i}^{(i)}, \epsilon_{\sigma, a}^{(i)} \sim \mathcal{N}(0, 1)$ sono variabili casuali indipendenti estratte una sola volta all'atto della costruzione del modello per ciascun biomarcatore $i$ e $\text{EPS\_PROB}$ è un valore soglia di floor (pari a $10^{-4}$) introdotto per prevenire l'underflow e singolarità numeriche durante il calcolo delle densità di probabilità.
+    \item La deviazione standard dello stato inattivo viene posta pari a quella perturbata dello stato attivo ($\sigma_{\text{inactive, jittered}}[i] = \sigma_{\text{active, jittered}}[i]$). L'operatore di massimo garantisce che le deviazioni standard risultanti rimangano positive.
+\end{enumerate}
+
+Una volta definiti i parametri perturbati per l'istanza del simulatore, la generazione dei dati continui dei singoli campioni viene effettuata applicando l'equazione~\eqref{eq:gaussian_obs_model} con le distribuzioni jitterate.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{
+    \begin{tikzpicture}[
+        scale=1.0,
+        curve_inactive/.style={thesisBlue, line width=1.5pt},
+        curve_active/.style={thesisAccent, line width=1.5pt},
+        axis/.style={-Stealth, thick, thesisPrimary},
+        label_style/.style={font=\small\bfseries, thesisPrimary}
+    ]
+        % ==========================================
+        % PANNELLO 1: Jitter Basso
+        % ==========================================
+        \begin{scope}[shift={(0,0)}]
+            
+            % Riempimenti sotto le curve
+            \fill[thesisBlue!10, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {3.0 * exp(-((\x-1.0)/0.5)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+            \fill[thesisAccent!8, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {3.0 * exp(-((\x-3.5)/0.5)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+                
+            % Assi
+            \draw[axis] (-0.8, 0) -- (4.8, 0);
+            \draw[axis] (0, -0.1) -- (0, 3.5);
+            
+            % Curve
+            \draw[curve_inactive] plot[domain=-0.5:4.5, samples=60] (\x, {3.0 * exp(-((\x-1.0)/0.5)^2)});
+            \draw[curve_active] plot[domain=-0.5:4.5, samples=60] (\x, {3.0 * exp(-((\x-3.5)/0.5)^2)});
+            
+            % Ticks
+            \foreach \x in {0, 2, 4} {
+                \draw[thick, thesisPrimary] (\x, 0.05) -- (\x, -0.05) node[below, font=\tiny] {\x};
+            }
+        \end{scope}
+
+        % ==========================================
+        % PANNELLO 2: Jitter Medio
+        % ==========================================
+        \begin{scope}[shift={(7.0,0)}]
+            
+            % Riempimenti sotto le curve
+            \fill[thesisBlue!10, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {2.4 * exp(-((\x-1.3)/0.7)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+            \fill[thesisAccent!8, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {2.4 * exp(-((\x-3.2)/0.7)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+                
+            % Assi
+            \draw[axis] (-0.8, 0) -- (4.8, 0);
+            \draw[axis] (0, -0.1) -- (0, 3.5);
+            
+            % Curve
+            \draw[curve_inactive] plot[domain=-0.5:4.5, samples=60] (\x, {2.4 * exp(-((\x-1.3)/0.7)^2)});
+            \draw[curve_active] plot[domain=-0.5:4.5, samples=60] (\x, {2.4 * exp(-((\x-3.2)/0.7)^2)});
+            
+            % Ticks
+            \foreach \x in {0, 2, 4} {
+                \draw[thick, thesisPrimary] (\x, 0.05) -- (\x, -0.05) node[below, font=\tiny] {\x};
+            }
+        \end{scope}
+
+        % ==========================================
+        % PANNELLO 3: Jitter Alto
+        % ==========================================
+        \begin{scope}[shift={(14.0,0)}]
+            
+            % Riempimenti sotto le curve
+            \fill[thesisBlue!10, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {1.8 * exp(-((\x-1.7)/1.0)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+            \fill[thesisAccent!8, opacity=0.4] 
+                plot[domain=-0.5:4.5, samples=60] (\x, {1.8 * exp(-((\x-2.8)/1.0)^2)}) 
+                -- (4.5, 0) -- (-0.5, 0) -- cycle;
+                
+            % Assi
+            \draw[axis] (-0.8, 0) -- (4.8, 0);
+            \draw[axis] (0, -0.1) -- (0, 3.5);
+            
+            % Curve
+            \draw[curve_inactive] plot[domain=-0.5:4.5, samples=60] (\x, {1.8 * exp(-((\x-1.7)/1.0)^2)});
+            \draw[curve_active] plot[domain=-0.5:4.5, samples=60] (\x, {1.8 * exp(-((\x-2.8)/1.0)^2)});
+            
+            % Ticks
+            \foreach \x in {0, 2, 4} {
+                \draw[thick, thesisPrimary] (\x, 0.05) -- (\x, -0.05) node[below, font=\tiny] {\x};
+            }
+        \end{scope}
+
+        % ==========================================
+        % FRECCIA DI PROGRESSIONE (In basso)
+        % ==========================================
+        \draw[-Stealth, very thick, thesisPrimary] (0.5, -1.0) -- (17.5, -1.0) 
+            node[midway, below, font=\small\bfseries] {Avanzamento del Jitter};
+            
+    \end{tikzpicture}
+    }
+    \caption{Effetto della perturbazione stocastica (\emph{jittering}) sulla separabilità delle due componenti di miscela (evento normale ed evento patologico) per un biomarcatore $y_i$. All'aumentare del jitter, la sovrapposizione tra le due distribuzioni aumenta a causa dello slittamento casuale delle medie e dell'allargamento delle deviazioni standard, incrementando l'ambiguità nell'inferenza dello stato clinico.}
+    \label{fig:jitter_comparison}
+\end{figure}
+
+\section{Struttura dei Dataset Sintetici Generati}\label{sec:struttura_dataset_generati}
+
+Il risultato del processo di generazione viene organizzato dal simulatore in specifiche classi contenitore, che mantengono l'allineamento dei dati rispetto ad un ordinamento deterministico delle colonne dei nodi:
+\begin{itemize}
+    \item \textbf{Dataset Binari}: incapsulano le sole matrici binarie di osservazione $X \in \{0, 1\}^{M \times n}$. Questa struttura espone metodi ausiliari per l'ispezione dello spazio campionato, come il calcolo della frequenza assoluta di ciascuna maschera o l'estrazione del sottoinsieme di maschere uniche ordinate lessicograficamente.
+    \item \textbf{Dataset Continui}: memorizzano la matrice delle osservazioni continue generate $Y \in \mathbb{R}^{M \times n}$ ed includono la matrice delle maschere binarie latenti associate ad ogni campione $X_{\text{latent}} \in \{0, 1\}^{M \times n}$. Quest'ultima funge da \textbf{verità assoluta} (\emph{ground truth}) utilizzata per la successiva validazione delle metriche di inferenza delle traiettorie.
+\end{itemize}
+
+\section{Esperimenti e Sweeps}\label{sec:esperimenti_simulazione_sweeps}
+
+Per valutare e confrontare le prestazioni dei modelli proposti rispetto allo stato dell'arte (il modello MCMC di Fonteijn), sono stati condotti tre sweeps\footnote{Uno sweep consiste in una serie di esperimenti condotti con parametri fissati, variando solo uno o più parametri per analizzare l'impatto su una o più metriche di valutazione.} su dati sintetici. Tali esperimenti mirano a misurare la robustezza e l'accuratezza dei modelli al variare dei parametri fondamentali del problema: il numero di eventi (nodi del DAG), il livello di rumore (jitter) e la struttura topologica del grafo (chainness).
+
+\subsection{Setup e Metriche degli Esperimenti}\label{subsec:setup_sweeps}
+Tutti i test sono stati condotti su dataset sintetici di $500$ campioni, ripetendo ciascuna configurazione su $5$ seed casuali differenti per garantire la stabilità statistica dei risultati. La metrica principale di valutazione è stato il Kendall $\tau_{\text{mean}}$: come abbiamo visto nelle sezioni precedenti il simulatore genera un grafo di ground truth, ma in questi esperimenti quello che ricaviamo è un ordine totale, non parziale (come visto in \colorBox[thesisDark]{Definizione \ref{def:ordine-parziale}}). Per questo motivo, si sono presi tutti gli ordinamenti topologici validi del grafo di ground truth e si è calcolata la media dei Kendall $\tau$ tra l'ordine totale predetto dal modello e tutti gli ordini topologici validi. In questo modo, si ottiene una metrica che valuta quanto l'ordine totale predetto sia coerente con l'ordine parziale del grafo di ground truth.
+
+\noindent
+I modelli confrontati negli esperimenti sono stati:
+\begin{description}
+    \item[Fonteijn MCMC], spiegato nel \colorBox[thesisDark]{Capitolo~\ref{chap:interludio_baseline}}.
+    \item[GMM Aligned], un modello di mistura gaussiana \emph{weakly-supervised}\footnote{La supervisione debole (\emph{weak supervision}) deriva dall'uso della diagnosi clinica globale del paziente come etichetta ``surrogata'', sopperendo alla mancanza di etichette reali sullo stato di alterazione dei singoli biomarcatori.} che definisce la polarità di ciascun biomarcatore (ovvero quale componente della GMM rappresenti lo stato patologico). Il modello utilizza la diagnosi complessiva del paziente per verificare se la probabilità che l'evento sia avvenuto (\emph{responsibility}) correli positivamente con la severità clinica; in caso di associazione negativa statisticamente significativa, inverte (\emph{flip}) l'assegnazione delle componenti GMM del biomarcatore.
+    \item[MLP Aligned], un modello di rete neurale feedforward che fa Knowledge Distillation dalle GMM Aligned, come spiegato nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-warmstart}}.
+    \item[MLP Joint], come MLP Aligned, ma propaga i gradienti contemporaneamente sia sul modello di rete neurale che sul modello Sinkhorn, come spiegato nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-joint-training}}.
+    \item[MLP EM], come MLP Aligned ma fa Expectation-Maximization tra la rete neurale e il modello Sinkhorn, come spiegato nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-em}}.
+    \item[MLP Indep], dove ci sono $N$ reti neurali indipendenti, una per ciascun biomarcatore, utilizzata per vedere quanto influisce la correlazione tra i biomarcatori sul risultato finale.
+\end{description}
+
+\subsection{Sweep sul Numero di Nodi}\label{subsec:sweep_nodes}
+
+Il primo esperimento valuta la scalabilità dei modelli al variare del numero di nodi del grafo $N \in \{2, 4, 6, 8, 10, 12, 14, 16, 18\}$, sotto l'ipotesi di grafi a catena lineari e in assenza di rumore ($\sigma_{\text{jitter}}=0.0$).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_sintetici/sweep_nodes.pdf}
+    \caption{Risultati dello sweep sul numero di nodi (eventi) nel grafo. A sinistra il grafico rappresenta l'accuracy media (Kendall $\tau_{\text{mean}}$) dei modelli al variare del numero di nodi. A destra il grafico mostra la deviazione percentuale dalla media dei vari modelli (dove la media di gruppo è la retta $y=0$).}
+    \label{fig:sweep_nodes}
+\end{figure}
+
+In termini di accuratezza, tutti i modelli presentano una ricostruzione perfetta ($\tau_{\text{best}} = 1.0$) per grafi minimi ($N=2$), registrando una progressiva riduzione delle prestazioni all'aumentare della complessità del grafo. Il metodo MCMC (\texttt{fonteijn\_mcmc}) mantiene l'accuratezza media più elevata su tutto il range ($\tau_{\text{best}} = 0.8332$), seguito a breve distanza dai modelli MLP ($\approx 0.80 - 0.81$) e dal baseline GMM ($\approx 0.79$).
+
+\subsection{Sweep sulla Struttura del Grafo}\label{subsec:sweep_chainness}
+
+La struttura topologica delle precedenze temporali gioca un ruolo cruciale nella complessità computazionale e nell'accuratezza della ricostruzione. Per quantificare questo effetto, l'esperimento di \emph{chainness} varia il parametro di linearità della topologia del grafo tra $0.0$ e $1.0$, mantenendo fisso il numero di nodi $N=8$ e il jitter $\sigma_{\text{jitter}}=0.0$.
+\begin{itemize}
+    \item Un valore di \emph{chainness} pari a $0.0$ corrisponde ad un grafo a diamante, che presenta il massimo livello di parallelismo strutturale.
+    \item Un valore di \emph{chainness} pari a $1.0$ rappresenta una catena puramente lineare, in cui l'ordine degli eventi è rigidamente sequenziale.
+\end{itemize}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_sintetici/sweep_chainness.pdf}
+    \caption{Risultati dello sweep sulla struttura del grafo. A sinistra il grafico rappresenta l'accuracy media (Kendall $\tau_{\text{mean}}$) dei modelli al variare del parametro di chainness. A destra il grafico mostra la deviazione percentuale dalla media dei vari modelli (dove la media di gruppo è la retta $y=0$).}
+    \label{fig:sweep_chainness}
+\end{figure}
+
+I risultati, in \colorBox[thesisDark]{Figura \ref{fig:sweep_chainness}}, mostrano che la performance di ricostruzione (espressa da $\tau_{\text{best}}$) è significativamente inferiore per valori bassi di \emph{chainness} (grafi a diamante) rispetto a valori alti (grafi lineari). Questo comportamento è coerente con l'intuizione che la presenza di percorsi paralleli introduce ambiguità nell'ordinamento degli eventi, rendendo più difficile per i modelli inferire correttamente le dipendenze.
+
+\subsection{Sweep sul Livello di Rumore (Jitter)}\label{subsec:sweep_jitter}
+
+Per testare la robustezza dei modelli rispetto a deviazioni delle distribuzioni dei biomarcatori e a sovrapposizioni tra le componenti sane e patologiche, lo sweep di jitter varia la deviazione standard del rumore perturbativo $\sigma_{\text{jitter}}$ da $0.0$ a $4.0$ su un grafo a catena fisso di $N=8$ nodi.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_sintetici/sweep_jitter.pdf}
+    \caption{Risultati dello sweep sul livello di rumore. A sinistra il grafico rappresenta l'accuracy media (Kendall $\tau_{\text{mean}}$) dei modelli al variare del parametro di jitter. A destra il grafico mostra la deviazione percentuale dalla media dei vari modelli (dove la media di gruppo è la retta $y=0$).}
+    \label{fig:sweep_jitter}
+\end{figure}
+
+Come mostrato nella \colorBox[thesisDark]{Figura \ref{fig:sweep_jitter}}, il modello \texttt{gmm\_aligned} si rivela straordinariamente robusto all'incremento del rumore, mantenendo un'accuratezza media complessiva di $\tau_{\text{best}} = 0.7014$ e preservando un valore stabile ($\approx 0.71$) anche per livelli di perturbazione estremi ($\sigma_{\text{jitter}} = 4.0$). Questo comportamento è imputabile all'allineamento operato tramite le maschere latenti reali, che compensa l'ambiguità introdotta dal rumore.
+
+Al contrario, la baseline \texttt{fonteijn\_mcmc} mostra una forte sensibilità: l'accuratezza decresce rapidamente da un ottimo $\tau_{\text{best}} = 0.9000$ in assenza di rumore ($\sigma_{\text{jitter}}=0.0$) fino a un minimo di $0.3714$ per $\sigma_{\text{jitter}}=1.0$, per poi risalire parzialmente a livelli superiori per valori di rumore estremi.
+I modelli basati su reti neurali (MLP) mostrano una sensibilità ancora più marcata al rumore iniziale: si osserva un crollo repentino delle prestazioni già per $\sigma_{\text{jitter}}=0.5$, dove l'accuratezza scende a intervalli compresi tra $0.08$ e $0.16$. Questo evidenzia come la stima delle matrici di transizione operata dalle architetture MLP risenta drammaticamente della perdita di separabilità tra le componenti gaussiane sane e patologiche.
+
+\subsection{Analisi sui Tempi di Esecuzione}\label{subsec:analisi_tempi_sweeps}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_sintetici/plot_time.pdf}
+    \caption{Risultati dei tempi di esecuzione medi (in secondi) per i tre esperimenti di sweep. A sinistra il grafico rappresenta i tempi di calcolo al variare della chainnes, al centro all'aumentare del jitter e a destra al variare del numero di nodi.}
+    \label{fig:time_plot}
+\end{figure}
+
+Come si evince dai risultati in \colorBox[thesisDark]{Figura \ref{fig:time_plot}}, i modelli MLP mostrano un tempo di calcolo significativamente inferiore rispetto al modello MCMC di Fonteijn, tuttavia il modello GMM Aligned si distingue per la sua rapidità, con un tempo medio di esecuzione di soli $0.8265$ secondi, rendendolo il più efficiente tra tutti i modelli testati.
+
+\section{Analisi Complessiva dei Risultati}\label{sec:analisi_complessiva_risultati}
+
+\begin{table}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lrrrrl}
+        \toprule
+        \textbf{Modello} & \multicolumn{1}{r}{\textbf{$\tau_{\text{mean}}$ (Nodi)}} & \multicolumn{1}{r}{\textbf{$\tau_{\text{mean}}$ (Jitter)}} & \multicolumn{1}{r}{\textbf{$\tau_{\text{mean}}$ (Chainness)}} & \multicolumn{1}{r}{\textbf{Tempo Medio (s)}} & \textbf{Differenziabilità} \\
+        \midrule
+        \texttt{fonteijn\_mcmc} & \textbf{\textcolor{thesisAccent}{0.697}} & 0.604 & \textbf{\textcolor{thesisAccent}{0.833}} & 34.705 & No \\
+        \texttt{gmm\_aligned}   & 0.561 & \textbf{\textcolor{thesisAccent}{0.701}} & 0.792 & \textbf{\textcolor{thesisAccent}{0.827}} & \textbf{\textcolor[HTML]{B58900}{Parziale}} \\
+        \texttt{mlp\_aligned}   & 0.589 & 0.430 & 0.802 & 2.691 & \textbf{\textcolor{thesisAccent}{Sì}} \\
+        \texttt{mlp\_em}        & 0.589 & 0.381 & 0.804 & 5.031 & \textbf{\textcolor{thesisAccent}{Sì}} \\
+        \texttt{mlp\_indep}     & 0.600 & 0.396 & 0.814 & 7.608 & \textbf{\textcolor{thesisAccent}{Sì}} \\
+        \texttt{mlp\_joint}     & 0.595 & 0.421 & 0.809 & 4.249 & \textbf{\textcolor{thesisAccent}{Sì}} \\
+        \bottomrule
+    \end{tabular}%
+    }
+    \caption{Riepilogo delle metriche di accuratezza ($\tau_{\text{mean}}$) e dei tempi medi di esecuzione per tutti gli sweep.}
+    \label{tab:sweep_overall_averages}
+\end{table}
+
+I risultati complessivi dei tre esperimenti di sweep, riportati in \colorBox[thesisDark]{Tabella \ref{tab:sweep_overall_averages}}, evidenziano che il modello MCMC di Fonteijn mantiene la migliore accuratezza media complessiva ($\tau_{\text{mean}} = 0.7118$), ma a un costo computazionale significativamente più elevato (tempo medio di calcolo $= 34.7051$ s). 
+
+Un'altra differenza tra i vari modelli riguarda la differenziabilità: i modelli MLP sono completamente differenziabili, consentendo l'ottimizzazione end-to-end tramite backpropagation, mentre il modello MCMC di Fonteijn e il modello GMM Aligned non lo sono, limitando le possibilità di integrazione in pipeline di apprendimento automatico più complesse.
+

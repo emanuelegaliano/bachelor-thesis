@@ -1,0 +1,11 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\part{Ottimizzazione e Apprendimento su Grafi}\label{part:ottimizzazione_apprendimento}
+
+In questa prima parte vengono presentati i fondamenti teorici e i metodi di ottimizzazione che costituiscono il nucleo metodologico di questo lavoro. L'obiettivo è superare le limitazioni dei modelli lineari classici affrontando il problema da un punto di vista geometrico e differenziabile. 
+
+La parte è strutturata in tre capitoli:
+\begin{itemize}
+    \item Il \colorBox[thesisDark]{Capitolo~\ref{chap:modello_generativo}} formalizza il modello generativo probabilistico basato sui grafi orientati aciclici (DAG). Qui definiamo lo spazio degli stati ammissibili e affrontiamo il problema dell'ambiguità osservazionale, dimostrando come grafi differenti possano risultare indistinguibili dal punto di vista dei dati osservati.
+    \item Il \colorBox[thesisDark]{Capitolo~\ref{cap:ottimizzazione}} affronta il problema dell'ottimizzazione. Poiché la ricerca esaustiva del DAG ottimale è impraticabile per via del costo computazionale combinatorio, introduciamo un rilassamento continuo basato sull'operatore di Sinkhorn per rendere il problema differenziabile, definendo il framework TGML per l'apprendimento congiunto dell'ordinamento e del grafo.
+    \item Il \colorBox[thesisDark]{Capitolo~\ref{cap:estrazione_ordini}} descrive i metodi per tradurre i parametri continui appresi in ordinamenti e grafi discreti, introducendo il calcolo dell'incertezza posizionale.
+\end{itemize}

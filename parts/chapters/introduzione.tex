@@ -1,0 +1,147 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Introduzione}\label{cap:introduzione}
+
+\lettrine{I}{maginiamo} di voler comprendere la sequenza temporale con cui si sviluppa un processo complesso (come il ciclo vitale di una stella, la catena di montaggio di un macchinario, o il decorso di una malattia) disponendo però solo di "fotografie" statiche scattate a soggetti diversi in momenti diversi del loro percorso. Non abbiamo a disposizione video continui (dati longitudinali\footnote{I dati longitudinali sono raccolti nel tempo da uno stesso soggetto.}) di un singolo soggetto, ma solo istantanee scollegate (dati trasversali\footnote{I dati trasversali sono raccolti in un singolo istante di tempo da soggetti diversi.}). 
+
+La sfida computazionale affrontata in questo lavoro è la ricostruzione dell'ordine temporale o delle dipendenze causali latenti tra gli eventi che compongono il processo, partendo da queste osservazioni non ordinate.
+
+\section{Definizione del problema}\label{sec:definizione_problema}
+Formalmente, consideriamo un sistema composto da un insieme di $n$ eventi discreti. Lo stato del sistema in un dato istante può essere descritto da una \textbf{maschera binaria} (un vettore di zeri e uni), dove il valore $1$ indica che un evento si è già verificato, mentre $0$ indica che non si è ancora verificato. 
+
+A causa delle limitazioni nella raccolta dei dati, non sappiamo a che punto della progressione si trovi ciascun soggetto. L'obiettivo è analizzare un insieme di maschere non ordinate per estrarre l'ordinamento temporale con cui gli eventi si manifestano. Questo modello si basa sul principio della \textbf{monotonicità}: assumiamo che, una volta attivato, un evento non possa regredire allo stato precedente.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+    \providecommand{\drawCube}[4]{%
+      \begin{scope}[shift={(#1,#2)}, scale=#4]
+        % Faccia superiore (Top)
+        \filldraw[draw=thesisDark!50, fill=#3!30!white, line width=0.5pt] 
+          (0, 0.45) -- (0.45, 0.68) -- (0, 0.9) -- (-0.45, 0.68) -- cycle;
+        % Faccia sinistra (Left)
+        \filldraw[draw=thesisDark!50, fill=#3!65!white, line width=0.5pt] 
+          (-0.45, 0.68) -- (0, 0.45) -- (0, -0.15) -- (-0.45, 0.08) -- cycle;
+        % Faccia destra (Right)
+        \filldraw[draw=thesisDark!50, fill=#3!95!black, line width=0.5pt] 
+          (0, 0.45) -- (0.45, 0.68) -- (0.45, 0.08) -- (0, -0.15) -- cycle;
+        % Icona sagoma persona sulla faccia sinistra
+        \begin{scope}[shift={(-0.225, 0.265)}]
+          \fill[white] (0, 0.065) circle (0.055);
+          \fill[white] (-0.085, -0.09) arc[start angle=180, end angle=0, radius=0.085] -- cycle;
+        \end{scope}
+      \end{scope}
+    }%
+    \providecommand{\drawLens}[4]{%
+      \begin{scope}[shift={(#1,#2)}, rotate=#3, scale=#4]
+        % Impugnatura lente
+        \filldraw[draw=thesisDark!95!black, fill=thesisDark!80!black, rounded corners=2pt, line width=0.6pt]
+          (-0.12, -0.5) -- (-0.12, -1.35) -- (0.12, -1.35) -- (0.12, -0.5) -- cycle;
+        % Montatura circolare
+        \filldraw[draw=thesisDark!95!black, fill=thesisDark!75!black, line width=0.6pt] 
+          (0, 0) circle (0.7);
+        % Vetro semi-trasparente
+        \fill[thesisBlueLight!70, opacity=0.75] (0, 0) circle (0.54);
+        \draw[thesisBlue!80!black, line width=0.6pt] (0, 0) circle (0.54);
+        % Riflesso di luce sul vetro
+        \draw[white, opacity=0.85, line width=1.4pt, line cap=round] 
+          (-0.35, 0.22) arc[start angle=140, end angle=80, radius=0.42];
+      \end{scope}
+    }%
+    \begin{tikzpicture}[x=1cm, y=1cm]
+
+      % Bounding box con margine verticale abbondante
+      \path (-0.2, -0.9) rectangle (13.2, 7.3);
+
+      % ------------------------------------------
+      % TITOLO SINISTRA: Studio Trasversale
+      % ------------------------------------------
+      \node[font=\Large\bfseries\scshape, text=thesisDark, anchor=north west] at (0.0, 7.0) {Studio Trasversale};
+
+      % ------------------------------------------
+      % CUBI SPARSI (Studio Trasversale)
+      % ------------------------------------------
+      \drawCube{1.0}{4.6}{thesisGreen}{1.05}
+      \drawCube{3.0}{4.6}{thesisYellow}{1.05}
+      \drawCube{5.0}{4.3}{thesisAccent}{1.05}
+      \drawCube{4.2}{3.0}{thesisTan}{1.05}
+      \drawCube{1.0}{2.8}{thesisAccent!50!white}{1.05}
+      \drawCube{2.6}{2.3}{thesisBlue}{1.05} % Cubo osservato dalla lente
+      \drawCube{2.2}{1.2}{thesisSecondary}{1.05}
+      \drawCube{0.8}{0.4}{thesisDark!70!white}{1.05}
+      \drawCube{2.1}{0.3}{thesisGreen!80!black}{1.05}
+
+      % Lente d'ingrandimento focalizzata sul cubo blue
+      \drawLens{2.2}{2.7}{-40}{0.95}
+
+      % ------------------------------------------
+      % LINEA DI SEPARAZIONE DIAGONALE
+      % ------------------------------------------
+      \draw[line width=1.6pt, thesisSecondary!70!black] (3.4, -0.4) -- (8.8, 6.7);
+
+      % ------------------------------------------
+      % TITOLO DESTRA: Studio Longitudinale
+      % ------------------------------------------
+      \node[font=\Large\bfseries\scshape, text=thesisBlue!80!black, anchor=south east] at (13.0, -0.6) {Studio Longitudinale};
+
+      % ------------------------------------------
+      % PILASTRO / TORRE DI CUBI STACCATI (Studio Longitudinale)
+      % ------------------------------------------
+      % Stesso soggetto seguito nel tempo (stesso colore thesisBlue)
+      \drawCube{11.2}{0.8}{thesisBlue}{1.05}
+      \drawCube{11.2}{1.45}{thesisBlue}{1.05}
+      \drawCube{11.2}{2.1}{thesisBlue}{1.05}
+      \drawCube{11.2}{2.75}{thesisBlue}{1.05}
+      \drawCube{11.2}{3.4}{thesisBlue}{1.05}
+      \drawCube{11.2}{4.05}{thesisBlue}{1.05}
+      \drawCube{11.2}{4.7}{thesisBlue}{1.05}
+
+      % Lente d'ingrandimento in alto sulla torre longitudinale
+      \drawLens{10.2}{4.75}{-45}{0.95}
+
+    \end{tikzpicture}
+  }
+  \caption{Rappresentazione concettuale della differenza tra uno \textbf{studio trasversale} (\emph{a sinistra}) e uno \textbf{studio longitudinale} (\emph{a destra}). Nello studio trasversale, l'osservazione (rappresentata dalla lente d'ingrandimento) cattura un'unica istantanea da soggetti diversi in stadi eterogenei. Nello studio longitudinale, l'osservazione rileva la sequenza temporale di misurazioni riferita allo \textbf{stesso} soggetto nel corso del tempo.}
+  \label{fig:longitudinali_vs_trasversali}
+\end{figure}
+
+\section{Campi di Applicazione}\label{sec:campi_applicazione}
+
+L'astrazione matematica di questo problema permette di applicare lo stesso framework metodologico a contesti reali estremamente diversi.
+
+\subsection{Progressione di Malattie Neurodegenerative}\label{subsec:applicazione_clinica}
+La prima e più rilevante applicazione riguarda la medicina. Nello studio di patologie neurodegenerative come l'Alzheimer o il Parkinson, i processi biologici patologici iniziano decenni prima della diagnosi clinica. I medici raccolgono misurazioni (come esami dei fluidi, risonanze magnetiche o test cognitivi) da migliaia di pazienti diversi, ciascuno osservato in un momento sconosciuto del decorso. 
+
+Identificare la sequenza con cui i diversi biomarcatori si alterano (ad esempio, se l'accumulo di una determinata proteina preceda l'atrofia cerebrale) consente di comprendere l'evoluzione biologica della malattia e di progettare terapie mirate molto prima della comparsa dei sintomi clinici.
+
+\subsection{Event-Based Modelling (EBM) e Modello di Baseline}\label{subsec:ebm}
+Il framework probabilistico di riferimento per affrontare questo problema in medicina è l'\textbf{Event-Based Modelling (EBM)}. Il modello classico (o modello di baseline), introdotto da \colorBox{\cite{fonteijn2012event} \citeauthor{fonteijn2012event}}, stima la sequenza di attivazione calcolando la probabilità delle osservazioni e marginalizzando lo stadio di malattia di ciascun paziente. 
+
+Al fine di non appesantire questa introduzione e preservare la continuità della prima parte, l'analisi matematica dettagliata, il formalismo statistico e le specifiche tecniche di questo modello classico sono stati isolati in un capitolo dedicato alla fine della prima parte, \emph{Interludio: modello di Baseline} (\colorBox[thesisDark]{Capitolo \ref{chap:interludio_baseline}}).
+
+\subsection{Altre Applicazioni}\label{subsec:altre_applicazioni}
+La capacità di ordinare eventi latenti e ricostruire relazioni causali sotto forma di grafi di dipendenza trova utilità in molti altri ambiti:
+\begin{itemize}
+    \item \textbf{Procedural Models}: In computer vision, per comprendere attività umane complesse a partire da video (ad esempio, l'assemblaggio di un motore). Analizzando filmati di utenti diversi, il sistema impara l'ordine corretto delle azioni fisiche, utile per rilevare errori di montaggio in tempo reale.
+    \item \textbf{Bioinformatica strutturale}: Per allineare le strutture tridimensionali di proteine o accoppiare sequenze molecolari che interagiscono tra loro, superando i limiti degli allineamenti rigidi.
+    \item \textbf{Didattica digitale e processi aziendali}: Per mappare la sequenza ideale con cui uno studente deve affrontare diversi moduli didattici basandosi sui prerequisiti concettuali, o per estrarre i flussi di lavoro di un'azienda dai log dei computer.
+    \item \textbf{Ottimizzazione combinatoria}: Per risolvere problemi classici come quello del Commesso Viaggiatore\footnote{Un problema di ottimizzazione in cui si cerca di trovare il percorso più breve che visita tutte le città una sola volta e ritorna alla città di partenza.}, convertendo un problema di ricerca discreto in un problema di ottimizzazione continua.
+\end{itemize}
+
+\section{Struttura della Tesi}\label{sec:struttura_tesi}
+
+La presente tesi è strutturata in tre parti principali:
+\begin{itemize}
+    \item La \colorBox[thesisDark]{Parte~\ref{part:ottimizzazione_apprendimento}} (``Ottimizzazione e Apprendimento su Grafi'') introduce i fondamenti teorici del modello generativo probabilistico basato su grafi orientati aciclici (DAG) e i relativi problemi di ambiguità osservazionale. Successivamente, descrive il nucleo metodologico dell'ottimizzazione differenziabile basata sul rilassamento continuo (operatore di Sinkhorn e distribuzione Gumbel-Sinkhorn) e sull'estrazione di ordinamenti discreti, includendo un interludio di raccordo teorico sul modello di baseline MCMC classico.
+    \item La \colorBox[thesisDark]{Parte~\ref{part:validazione_applicazioni}} (``Validazione e Applicazioni'') si concentra sulla validazione empirica delle metodologie proposte. Vengono descritti approfonditamente gli esperimenti condotti su dati artificiali simulati (per valutarne robustezza e scalabilità rispetto ai rumori di misura) e l'applicazione clinica a dati di risonanza magnetica cerebrale del dataset ADNI per la progressione del morbo di Alzheimer.
+    \item La \colorBox[thesisDark]{Parte~\ref{part:appendici_elenchi}} (``Appendici ed Elenchi'') raccoglie i dettagli teorici e ingegneristici complementari. Include le dimostrazioni formali dei teoremi, lo studio dettagliato delle classi di equivalenza dei grafi e la descrizione dell'architettura software della libreria sviluppata, corredata dai risultati della test suite.
+\end{itemize}
+
+\section{Contributi della Tesi}\label{sec:contributi_tesi}
+
+I principali contributi scientifici e ingegneristici presentati in questo lavoro includono:
+\begin{itemize}
+    \item \textbf{Modellazione causale della progressione}: Superamento delle limitazioni dei modelli EBM classici lineari (come descritto nel \colorBox[thesisDark]{Capitolo~\ref{chap:interludio_baseline}}) attraverso un formalismo basato su grafi orientati aciclici (DAG), in grado di rappresentare percorsi ramificati e dipendenze strutturali complesse.
+    \item \textbf{Framework di ottimizzazione differenziabile}: Applicazione del framework TGML, che consente l'apprendimento continuo end-to-end sia dell'ordine temporale degli eventi sia della struttura delle dipendenze, sfruttando rilassamenti matematici per superare la natura combinatoria dello spazio di ricerca.
+    \item \textbf{Validazione su dati sintetici e clinici}: Confronto approfondito dei modelli sviluppati con le baseline di letteratura su dataset generati ad hoc (\colorBox[thesisDark]{Capitolo~\ref{cap:dati_sintetici}}) e su dati reali di neuroimaging del dataset ADNI (\colorBox[thesisDark]{Capitolo~\ref{cap:dati_reali}}), confermando l'accuratezza teorica e la plausibilità clinica degli ordini di progressione estratti.
+    \item \textbf{Infrastruttura software modularizzata}: Progettazione e implementazione di una libreria software orientata agli oggetti (descritta nell'\colorBox[thesisDark]{Appendice~\ref{chap:architettura_libreria}}), caratterizzata dall'uso di design pattern consolidati e da un'estesa copertura di test, garantendo scalabilità e manutenibilità delle procedure di simulazione e inferenza.
+\end{itemize}

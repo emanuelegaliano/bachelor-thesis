@@ -1,0 +1,313 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\setlength{\headheight}{34pt}
+\addtolength{\topmargin}{-11pt}
+\raggedbottom
+
+\chapter{Architettura della Libreria e Test}\label{chap:architettura_libreria}
+
+\lettrine{I}{l presente} capitolo illustra l'architettura software e le scelte di design implementate all'interno della libreria di ricostruzione grafica. I design pattern analizzati fanno riferimento alla tassonomia e alle definizioni del catalogo classico di \colorBox[thesisAccent]{\cite{shvets2021dive} \citeauthor{shvets2021dive}}, adattati al contesto dell'apprendimento differenziabile e della ricostruzione di grafi. 
+
+\noindent
+Si può trovare tutto il codice sviluppato al link seguente:
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[c]{0.58\textwidth}
+    \centering
+    \large\url{https://github.com/emanuelegaliano/Graph-EBM}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[c]{0.38\textwidth}
+    \centering
+    \includegraphics[width=0.8\textwidth]{images/architettura_libreria/qr_code_repo.png}
+  \end{minipage}
+  \caption{Repository GitHub e relativo QR Code per l'accesso al codice sorgente.}
+  \label{fig:qr_code_repo_intro}
+\end{figure}
+\section{Design Pattern e Scelte Architetturali}\label{sec:design_patterns_appendice}
+
+Il cuore della libreria è stato ingegnerizzato separando le rappresentazioni dei dati dalle pipeline computazionali principali. In questo modo, l'ottimizzazione differenziabile e la simulazione dei biomarcatori risultano disaccoppiate dalle strutture dati.
+
+\subsection{Strategy}\label{subsec:strategy_appendice}
+
+Il pattern \textbf{Strategy} rappresenta il meccanismo fondamentale di astrazione all'interno del framework. Viene impiegato per isolare ed estrarre i comportamenti algoritmici che possono variare in base alla configurazione impostata a runtime. Ogni famiglia di strategie eredita da una classe astratta che ne definisce l'interfaccia comune, consentendo l'iniezione dei componenti concreti nel costruttore dei client. 
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=3.8cm, minimum height=0.7cm, align=center, font=\small},
+    abstractbox/.style={draw=thesisTan, thick, rectangle, fill=thesisTanLight, minimum width=3.8cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_assoc/.style={-{Latex}, thick, thesisPrimary},
+    arrow_inher/.style={-{Triangle[open]}, thick, thesisPrimary}
+  ]
+    \node[classbox] (GS) at (0,0) {\textbf{GumbelSinkhornLearner}};
+    \node[abstractbox] (FS) at (5.6, 0) {\textbf{\textit{ForwardStrategy}}};
+    \node[classbox] (DF) at ($(FS) + (-2.2,-1.5)$) {\textbf{DeterministicForward}};
+    \node[classbox] (SF) at ($(FS) + (2.2,-1.5)$) {\textbf{StochasticForward}};
+
+    \draw[arrow_assoc] (GS) -- node[above, font=\scriptsize\bfseries, text=thesisDark] {usa} (FS);
+    \draw[arrow_inher] (DF.north) -- ++(0,0.4) -| (FS.south);
+    \draw[arrow_inher] (SF.north) -- ++(0,0.4) -| (FS.south);
+  \end{tikzpicture}
+  \caption{Diagramma UML delle classi per il pattern Strategy applicato al campionamento delle permutazioni.}
+  \label{fig:strategy_uml_appendice}
+\end{figure}
+
+Come mostrato in \colorBox[thesisDark]{Figura \ref{fig:strategy_uml_appendice}}, il modulo di apprendimento dell'ordine non dipende da un'implementazione rigida per la generazione dei campioni, bensì si appoggia all'interfaccia comune.
+
+Gli strategy principali del framework includono:
+\begin{itemize}
+  \item \textbf{Campionamento delle permutazioni}: gestito dalle strategie di tipo Forward, che implementano versioni stocastiche (con aggiunta di rumore di Gumbel) o deterministiche. La proiezione nel politopo delle matrici doppiamente stocastiche è invece definita tramite meccanismi di proiezione dedicati.
+  \item \textbf{Costruzione della matrice di adiacenza}: la famiglia Z-Builder si occupa di mappare i pesi continui del grafo nella matrice di transizione latente tramite funzioni Softmax, Sigmoid o varianti temperate.
+  \item \textbf{Polarità dell'evento patologico}: le strategie basate su polarità stabiliscono quale componente del modello misturato rappresenti lo stato attivo. Oltre alle euristiche basate sulla media superiore o sulla frazione di popolazione, è stato implementato l'allineamento tramite correlazione punto-biseriale rispetto alla diagnosi clinica reale, per mitigare gli effetti di inversione dovuti a forti rumori di campionamento.
+  \item \textbf{Metriche di distanza strutturale e distributiva}: implementano le misure di verosimiglianza e la distanza di Jensen-Shannon per stimare le classi di equivalenza dei grafi.
+\end{itemize}
+
+\subsection{Template Method}\label{subsec:template_method_appendice}
+
+Il ciclo di ottimizzazione e discesa del gradiente condivide una struttura comune a tutte le fasi di inferenza. Per evitare duplicazioni, la classe base astratta Trainer implementa il loop di training all'interno del metodo di addestramento condiviso, delegando i dettagli specifici a tre metodi di tipo \emph{hook}\footnote{Un \emph{hook} è un metodo che viene chiamato in punti specifici del flusso di esecuzione per consentire l'interazione con il codice dell'utente.} ridefiniti dalle sottoclassi concrete:
+
+\begin{enumerate}
+  \item il calcolo della loss differenziabile specifica della fase corrente.
+  \item l'applicazione di eventuali penalizzazioni (ad es. regolarizzazione $L_1$ su $A$).
+  \item la decisione sulla frequenza di scrittura dei log a video.
+\end{enumerate}
+
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=4.0cm, minimum height=0.7cm, align=center, font=\small},
+    abstractbox/.style={draw=thesisTan, thick, rectangle, fill=thesisTanLight, minimum width=4.0cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_inher/.style={-{Triangle[open]}, thick, thesisPrimary}
+  ]
+    \node[abstractbox] (Trainer) at (0, 1.5) {\textbf{\textit{Trainer}}};
+    \node[classbox] (P1) at (-2.4, 0) {\textbf{BinaryOrderTrainer}};
+    \node[classbox] (P3) at (2.4, 0) {\textbf{ContinuousOrderTrainer}};
+
+    \draw[arrow_inher] (P1.north) -- ++(0,0.4) -| (Trainer.south);
+    \draw[arrow_inher] (P3.north) -- ++(0,0.4) -| (Trainer.south);
+  \end{tikzpicture}
+  \caption{Diagramma UML per il pattern Template Method applicato ai cicli di ottimizzazione.}
+  \label{fig:template_method_uml_appendice}
+\end{figure}
+
+Le classi concrete che estendono il Trainer sono il modulo per dati binari e quello per dati continui, come illustrato in \colorBox[thesisDark]{Figura \ref{fig:template_method_uml_appendice}}.
+
+\subsection{Builder}\label{subsec:builder_appendice}
+
+La costruzione del grafo orientato aciclico è affidata a tre costruttori dedicati, rimuovendo la necessità di logica di generazione interna al grafo:
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=3.3cm, minimum height=0.7cm, align=center, font=\small},
+    abstractbox/.style={draw=thesisTan, thick, rectangle, fill=thesisTanLight, minimum width=3.3cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_assoc/.style={-{Latex}, thick, thesisPrimary},
+    arrow_inher/.style={-{Triangle[open]}, thick, thesisPrimary},
+    arrow_impl/.style={-{Triangle[open]}, dashed, thick, thesisPrimary},
+    arrow_dep/.style={-{Latex}, dashed, thick, thesisPrimary}
+  ]
+    \node[abstractbox] (DB) at (0, 2.0) {\textbf{DagBuilder}\\ \scriptsize $\langle\langle$interface$\rangle\rangle$};
+    
+    \node[classbox] (RDB) at (0, 0) {\textbf{RandomDagBuilder}};
+    \node[classbox] (MDB) at (-4.8, 0) {\textbf{ManualDagBuilder}};
+    \node[classbox] (MXB) at (4.8, 0) {\textbf{MatrixDagBuilder}};
+    
+    \node[classbox] (DAG) at (0, -2.4) {\textbf{LabeledDAG}};
+
+    % Fork UML per l'implementazione dell'interfaccia (linee tratteggiate con triangolo vuoto)
+    \draw[thick, dashed, thesisPrimary] (MDB.north) -- (-4.8, 1.0);
+    \draw[thick, dashed, thesisPrimary] (RDB.north) -- (0, 1.0);
+    \draw[thick, dashed, thesisPrimary] (MXB.north) -- (4.8, 1.0);
+    \draw[thick, dashed, thesisPrimary] (-4.8, 1.0) -- (4.8, 1.0);
+    \draw[arrow_impl] (0, 1.0) -- (DB.south);
+
+    % Fork UML per la creazione del prodotto (linee solide in UML per la relazione con il Prodotto)
+    \draw[thick, thesisPrimary] (MDB.south) -- (-4.8, -1.1);
+    \draw[thick, thesisPrimary] (RDB.south) -- (0, -1.1);
+    \draw[thick, thesisPrimary] (MXB.south) -- (4.8, -1.1);
+    \draw[thick, thesisPrimary] (-4.8, -1.1) -- (4.8, -1.1);
+    \draw[arrow_assoc] (0, -1.1) -- node[left, pos=0.5, font=\scriptsize\bfseries, text=thesisDark] {crea} (DAG.north);
+  \end{tikzpicture}
+  \caption{Diagramma delle classi per il pattern Builder dedicato alla costruzione dei grafi.}
+  \label{fig:builder_uml_appendice}
+\end{figure}
+
+Come illustrato in \colorBox[thesisDark]{Figura \ref{fig:builder_uml_appendice}}, i builder gestiscono la creazione a partire da matrici numeriche o parametri casuali di connettività. Il costruttore manuale offre inoltre un'interfaccia fluente, consentendo di concatenare la definizione di nodi ed archi tramite chiamate concatenate prima dell'istanziazione finale.
+
+\subsection{Facade}\label{subsec:facade_appendice}
+
+Per ridurre l'accopiamento dei moduli esterni al simulatore è stato implementato un Facade, che incapsula la generazione del grafo latente, l'enumerazione dei cammini e la perturbazione delle risposte in un unico punto di accesso semplificato.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=3.3cm, minimum height=0.7cm, align=center, font=\small},
+    facadebox/.style={draw=thesisAccent, thick, rectangle, fill=thesisLight, minimum width=3.3cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_assoc/.style={-{Latex}, thick, thesisPrimary}
+  ]
+    \node[facadebox] (Sim) {\textbf{Simulator}};
+    \node[classbox] (Samp) at ($(Sim) + (0,-1.6)$) {\textbf{PrefixSampler}};
+    \node[classbox] (DAG) at ($(Sim) + (-4.2,-1.6)$) {\textbf{LabeledDAG}};
+    \node[classbox] (Obs) at ($(Sim) + (4.2,-1.6)$) {\textbf{ObservationModel}};
+
+    \draw[arrow_assoc] (Sim.south) -- ++(0,-0.5) -| (DAG.north);
+    \draw[arrow_assoc] (Sim.south) -- (Samp.north);
+    \draw[arrow_assoc] (Sim.south) -- ++(0,-0.5) -| (Obs.north);
+  \end{tikzpicture}
+  \caption{Diagramma di interazione per il pattern Facade incarnato dal simulatore.}
+  \label{fig:facade_uml_appendice}
+\end{figure}
+
+Oltre all'orchestratore generale delle pipeline e all'analizzatore di ambiguità strutturale, il facade è rappresentata dal simulatore (\colorBox[thesisDark]{Figura \ref{fig:facade_uml_appendice}}), che coordina la generazione del grafo latente, l'enumerazione dei cammini e la perturbazione delle risposte in un unico punto di accesso semplificato.
+
+\subsection{Chain of Responsibility}\label{subsec:chain_appendice}
+
+La validazione dei parametri dinamici (ad es. parametri di training e logging) è governata da una catena di regole implementata in base al pattern Chain of Responsibility. 
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=2.6cm, minimum height=0.7cm, align=center, font=\small},
+    abstractbox/.style={draw=thesisTan, thick, rectangle, fill=thesisTanLight, minimum width=2.6cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_inher/.style={-{Triangle[open, scale=1.2]}, thick, thesisPrimary},
+    arrow_aggr/.style={{Diamond[open, scale=1.2]}-, thick, thesisPrimary}
+  ]
+    \node[abstractbox] (Val) at (0, 1.5) {\textbf{\textit{Validator}}};
+    \node[classbox] (Chain) at (-3.5, 0) {\textbf{\_Chain}};
+    \node[abstractbox] (Single) at (3.5, 0) {\textbf{\textit{\_SingleField}}};
+    
+    \node[classbox] (Pos) at (0.5, -1.8) {\textbf{Positive}};
+    \node[classbox] (NonNeg) at (3.5, -1.8) {\textbf{NonNegative}};
+    \node[classbox] (Rng) at (6.5, -1.8) {\textbf{InRange}};
+
+    \draw[arrow_inher] (Chain.north) -- ++(0,0.4) -| (Val.south);
+    \draw[arrow_inher] (Single.north) -- ++(0,0.4) -| (Val.south);
+
+    \draw[arrow_inher] (Pos.north) -- ++(0,0.4) -| (Single.south);
+    \draw[arrow_inher] (NonNeg.north) -- (Single.south);
+    \draw[arrow_inher] (Rng.north) -- ++(0,0.4) -| (Single.south);
+
+    \draw[arrow_aggr] (Chain.west) -- ++(-0.8,0) |- (Val.west);
+  \end{tikzpicture}
+  \caption{Diagramma delle classi per il pattern Chain of Responsibility applicato ai validatori.}
+  \label{fig:chain_uml_appendice}
+\end{figure}
+
+Il modulo di validazione permette di concatenare controlli di tipo positivo, di probabilità o di intervallo (\colorBox[thesisDark]{Figura \ref{fig:chain_uml_appendice}}) per intercettare gli errori sui parametri numerici prima di avviare l'ottimizzazione differenziabile.
+
+\subsection{Decorator}\label{subsec:decorator_appendice}
+
+Il pattern Decorator viene utilizzato per estendere la semantica del grafo senza alterarne lo stato originale.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=3.5cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_inher/.style={-{Triangle[open]}, thick, thesisPrimary},
+    arrow_aggr/.style={{Diamond[open, scale=1.2]}-{Latex}, thick, thesisPrimary}
+  ]
+    \node[classbox] (DAG) at (0, 1.5) {\textbf{LabeledDAG}};
+    \node[classbox] (Dec) at (0, 0) {\textbf{TerminalDecorator}};
+
+    % Ereditarieta' (generalizzazione)
+    \draw[arrow_inher] (Dec.north) -- (DAG.south);
+
+    % Aggregazione (wraps / decora)
+    \draw[arrow_aggr] (Dec.east) -- ++(1.0,0) |- node[right, pos=0.3, font=\scriptsize\bfseries, text=thesisDark] {decora} (DAG.east);
+  \end{tikzpicture}
+  \caption{Diagramma UML per il pattern Decorator applicato alle estensioni del DAG.}
+  \label{fig:decorator_uml_appendice}
+\end{figure}
+
+Il decoratore terminale (\colorBox[thesisDark]{Figura \ref{fig:decorator_uml_appendice}}) avvolge il grafo originale e ne restituisce una copia modificata contenente i nodi sentinella di inizio e fine esperimento, mantenendo intatte le relazioni interne tra i biomarcatori.
+
+\subsection{Value Object, Adapter e Mixin}\label{subsec:altri_pattern_appendice}
+
+L'architettura fa ampio uso di ulteriori tre pattern strutturali:
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    classbox/.style={draw=thesisBlue, thick, rectangle, fill=thesisBlueLight, minimum width=3.2cm, minimum height=0.7cm, align=center, font=\small},
+    abstractbox/.style={draw=thesisTan, thick, rectangle, fill=thesisTanLight, minimum width=3.2cm, minimum height=0.7cm, align=center, font=\small},
+    arrow_inher/.style={-{Triangle[open]}, thick, thesisPrimary},
+    arrow_assoc/.style={-{Latex}, thick, thesisPrimary},
+    arrow_dep/.style={-{Latex}, dashed, thick, thesisPrimary}
+  ]
+    % Value Object Representation
+    \begin{scope}[shift={(0,0)}]
+      \node[classbox] (TC) {\textbf{TrainingConfig}};
+    \end{scope}
+
+    % Adapter Representation
+    \begin{scope}[shift={(4.5,0)}]
+      \node[classbox] (Coercion) {\textbf{CoercionLayer}};
+      \node[classbox] (NP) at ($(Coercion) + (0,-1.5)$) {\textbf{numpy.ndarray}};
+      \draw[arrow_dep] (Coercion.south) -- (NP.north);
+    \end{scope}
+
+    % Mixin Representation
+    \begin{scope}[shift={(9.0,0)}]
+      \node[abstractbox] (Mixin) {\textbf{BitstringMixin}};
+      \node[classbox] (Cand) at ($(Mixin) + (0,-1.5)$) {\textbf{InferredDAGCandidate}};
+      \draw[arrow_inher] (Cand.north) -- (Mixin.south);
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Rappresentazione UML semplificata per i pattern Value Object (sinistra), Adapter (centro) e Mixin (destra).}
+  \label{fig:patterns_strutturali_appendice}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Value Object} (\colorBox[thesisDark]{Figura \ref{fig:patterns_strutturali_appendice}}, sinistra): le configurazioni di training ed i risultati dell'ottimizzazione sono modellati come strutture dati immutabili, garantendo la riproducibilità numerica.
+  \item \textbf{Adapter} (\colorBox[thesisDark]{Figura \ref{fig:patterns_strutturali_appendice}}, centro): il livello di coercizione adatta input matriciali grezzi ad interfacce canoniche interpretabili dal framework.
+  \item \textbf{Mixin} (\colorBox[thesisDark]{Figura \ref{fig:patterns_strutturali_appendice}}, destra): utilizzato per aggiungere funzionalità di serializzazione a stringa binaria piatta alle classi che espongono grafi di adiacenza, semplificando la deduplicazione.
+\end{itemize}
+
+\section{Suite di Test e Qualità del Codice}\label{sec:test_suite_appendice}
+
+Il framework è validato da una suite di test strutturata su più livelli: test unitari, test di integrazione e Golden Test\footnote{I Golden Test sono scenari che vengono scritti all'inizio della libreria e devono essere eseguiti ad ogni modifica per garantire la correttezza dei risultati.}. I test unitari verificano le proprietà matematiche dei singoli moduli in isolamento, mentre i test di integrazione ed end-to-end valutano la cooperazione dei diversi moduli, concentrandosi sull'ottimizzazione congiunta dell'ordine temporale e sul controllo di regressione. Per prevenire derive algebriche causate da aggiornamenti delle dipendenze, scenari pre-calcolati, i Golden Test, a seed fisso sono confrontati byte-per-byte o con tolleranze strettissime ($10^{-6}$) con i risultati archiviati sotto forma di file binari serializzati nel repository.
+
+\subsection{Test Unitari}\label{subsec:test_unitari_appendice}
+Verificano le proprietà matematiche dei singoli moduli su CPU in isolamento:
+\begin{itemize}
+  \item \texttt{test\_dependency\_dag.py}: valida la correttezza del grafo verificando le regole di ammissibilità dei prefissi latenti e l'assenza di cicli.
+  \item \texttt{test\_factories.py}: verifica la densità media ed i vincoli di self-loop nei builder del DAG.
+  \item \texttt{test\_terminals.py}: assicura che l'aggiunta o la rimozione dei nodi terminali tramite decoratore non alteri l'istanza originale del grafo.
+  \item \texttt{test\_observation.py}: controlla l'equivalenza teorica del rumore di jitter nei modelli di osservazione Gaussiani.
+  \item \texttt{test\_simulator.py}: testa il campionamento dei prefissi topologici su grafi di test di piccole dimensioni.
+  \item \texttt{test\_tsort\_graph.py}: convalida il calcolo combinatorio degli ordinamenti topologici eseguito su grafi di riferimento.
+  \item \texttt{test\_metrics.py}: verifica la correttezza del calcolo delle metriche di ordinamento quali il tau di Kendall e l'entropia posizionale.
+  \item \texttt{test\_nn\_strategies.py}: valida le proiezioni stocastiche e deterministiche nel politopo di Birkhoff.
+  \item \texttt{test\_early\_stopping.py}: testa la convergenza del loop di ottimizzazione e l'attivazione dei criteri di arresto precoce.
+\end{itemize}
+
+\subsection{Test di Integrazione e Golden Test}\label{subsec:test_integrazione_appendice}
+I test di integrazione ed end-to-end valutano la cooperazione dei diversi moduli, concentrandosi sull'ottimizzazione congiunta dell'ordine temporale e sul controllo di regressione:
+\begin{itemize}
+  \item \texttt{test\_optimization.py}: esercita l'ottimizzazione congiunta dell'ordine tramite Gumbel-Sinkhorn differenziabile.
+  \item \texttt{test\_trainers.py}: verifica la corretta istanziazione delle configurazioni di training ed il loro comportamento.
+  \item \texttt{test\_simulator\_facade.py}: convalida la facade del simulatore, garantendo il determinismo del seed e la stabilità del campionamento.
+  \item \texttt{test\_ambiguity.py}: testa il calcolo delle distanze distributive e strutturali per stimare l'ambiguità osservativa.
+  \item \texttt{test\_generative.py}: esercita la ricerca esaustiva del DAG ottimale confrontando la verosimiglianza calcolata.
+  \item \texttt{test\_real\_data.py}: valida l'integrazione end-to-end della Pipeline P3 su dati continui di biomarcatori.
+  \item \textbf{Golden Test}: per prevenire derive algebriche causate da aggiornamenti delle dipendenze, scenari pre-calcolati a seed fisso sono confrontati byte-per-byte o con tolleranze strette ($10^{-6}$) con i risultati archiviati sotto forma di file binari serializzati nel repository.
+\end{itemize}
+
+\subsection{Analisi della Copertura del Codice}\label{subsec:copertura_test_appendice}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=1\textwidth]{images/architettura_libreria/test_coverage_map.pdf}
+  \caption{Mappa di copertura dei test di \texttt{graph\_ebm} per dominio logico e livello di astrazione.}
+  \label{fig:mappa_copertura_test_appendice}
+\end{figure}
+
+La suite di test descritta garantisce una copertura capillare del codice sorgente della libreria, registrando una copertura complessiva del \textbf{83\%} su circa 4000 linee di codice totali (misurata tramite lo strumento \texttt{pytest-cov}). I moduli critici presentano percentuali estremamente elevate: il pacchetto \texttt{pipelines} raggiunge il 98\%, mentre i moduli algoritmici \texttt{nn} e \texttt{core} si attestano rispettivamente al 93\% e al 91\%.
+
+Per illustrare in modo sistematico l'organizzazione strategica dei test, la \colorBox[thesisDark]{Figura \ref{fig:mappa_copertura_test_appendice}} mappa ciascun modulo di test lungo due assi fondamentali:
+\begin{itemize}
+  \item \textbf{Livello di Test e Ambito di Copertura (asse orizzontale)}: suddivide i test in base alla loro granularità e astrazione, partendo dai test unitari in isolamento su CPU, passando per l'integrazione di più moduli, fino alle pipeline end-to-end e ai golden test di regressione numerica byte-per-byte.
+  \item \textbf{Dominio Logico / Area del Framework (asse verticale)}: organizza i moduli in base alle responsabilità architetturali della libreria, risalendo dai componenti discreti più bassi (Grafo \& Struttura) fino all'orchestrazione dell'intero sistema.
+\end{itemize}
+

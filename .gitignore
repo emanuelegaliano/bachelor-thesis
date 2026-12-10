@@ -1,0 +1,26 @@
+out/
+web/
+.texweb/
+.DS_Store
+
+# file intermedi di LaTeX, se si compila senza make
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.loa
+*.equ
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+
+# backup di draw.io
+draws/.$*.bkp
+
+# appunti personali
+todo

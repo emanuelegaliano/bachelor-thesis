@@ -1,0 +1,532 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+% ==========================================
+% TEMA COLORI E STILE COMUNI PER LA TESI
+% ==========================================
+%
+% VARIABILI DI TUNING - Modifica questi valori per personalizzare lo stile
+%
+% ==========================================
+
+% --- Pacchetti aggiuntivi per lo stile ---
+\usepackage[T1]{fontenc}       % Codifica dei font a 8-bit (necessaria per accenti corretti e sillabazione)
+\usepackage{lmodern}          % Sblocca dimensioni font arbitrarie (nessun limite pt)
+\usepackage[explicit]{titlesec}
+\usepackage{fancyhdr}
+\usepackage{eso-pic}
+\usepackage{lettrine}          % Capolettera (drop cap)
+\usepackage{emptypage}         % Rimuove intestazioni e piè di pagina dalle pagine vuote
+
+
+% Evita warning headheight
+\setlength{\headheight}{23pt}
+\addtolength{\topmargin}{-11pt}
+
+% ==========================================
+% VARIABILI DI TUNING
+% ==========================================
+
+% -- Dimensione del NUMERO del capitolo (es. "1", "A", "I") --
+\newcommand{\chapterNumberSize}{100}       % pt (default: 70)
+\newcommand{\chapterNumberLeading}{80}    % pt interlinea
+
+% -- Dimensione del TITOLO del capitolo --
+\newcommand{\chapterTitleSize}{40}        % pt (default: 36)
+\newcommand{\chapterTitleLeading}{44}     % pt interlinea
+
+% -- Spaziature verticali nei titoli --
+\newcommand{\chapterSpaceAbove}{30pt}     % spazio sopra il numero
+\newcommand{\chapterSpaceBelow}{30pt}     % spazio sotto il titolo (prima del testo)
+\newcommand{\chapterNumToRule}{20pt}      % spazio tra numero e linea decorativa
+\newcommand{\chapterRuleToTitle}{24pt}    % spazio tra linea decorativa e titolo
+
+% -- Dimensione del NUMERO della parte --
+\newcommand{\partNumberSize}{120}         % pt (default: 120)
+\newcommand{\partNumberLeading}{100}      % pt interlinea
+
+% -- Dimensione del TITOLO della parte --
+\newcommand{\partTitleSize}{45}           % pt (default: 45)
+\newcommand{\partTitleLeading}{50}        % pt interlinea
+
+% -- Spaziature verticali nei titoli delle parti --
+\newcommand{\partSpaceAbove}{20pt}        % spazio sopra il numero
+\newcommand{\partSpaceBelow}{40pt}        % spazio sotto il titolo (prima del testo)
+\newcommand{\partNumToRule}{20pt}         % spazio tra numero e linea decorativa
+\newcommand{\partRuleToTitle}{24pt}       % spazio tra linea decorativa e titolo
+
+% -- Dimensione dei rombi nella linea decorativa --
+\newcommand{\diamondHalf}{0.14}           % meta' larghezza del rombo in cm (piu' grande = rombo piu' grande)
+\newcommand{\diamondHeight}{0.07}         % meta' altezza del rombo in cm
+
+% -- Linea decorativa --
+\newcommand{\ruleThickness}{0.5pt}        % spessore linea (default: 0.5pt)
+\newcommand{\ruleLength}{\textwidth-40}      % lunghezza totale linea (default: \textwidth)
+
+% -- Spessore della linea dell'header --
+\newcommand{\headerRuleThickness}{0.4pt}  % spessore linea header
+
+% -- Capolettera (lettrine / drop cap) --
+% La dimensione viene calcolata automaticamente in base a DefaultLines.
+% Uso: \lettrine{L}{ettera} resto del paragrafo...
+\setcounter{DefaultLines}{3}              % su quante righe si estende la lettera (default: 3)
+\renewcommand{\DefaultLoversize}{0.1}     % aggiustamento verticale (0 = default)
+\renewcommand{\DefaultLhang}{0}           % quanto sporge a sinistra (0 = niente)
+\setlength{\DefaultNindent}{0pt}          % indentazione delle righe accanto
+\setlength{\DefaultSlope}{0pt}            % inclinazione
+\renewcommand{\LettrineFontHook}{\bfseries}   % stile del capolettera (grassetto)
+\renewcommand{\LettrineTextFont}{\normalfont} % stile delle "letterine" (testo normale invece di maiuscoletto)
+
+% ==========================================
+% PALETTE COLORI (Tema Bordeaux Accademico - Caldo e Prestigioso)
+% ==========================================
+\definecolor{thesisPrimary}{HTML}{000000}      % Nero puro per il testo principale per massima leggibilità
+\definecolor{thesisSecondary}{HTML}{9E8B8D}    % Grigio caldo (con punta di rosso) per elementi secondari e linee
+\definecolor{thesisAccent}{HTML}{8F1D2C}       % Rosso Cremisi Accademico (Base 1 - Bordeaux)
+\definecolor{thesisDark}{HTML}{5E131D}         % Granata scuro profondo per elementi scuri di contrasto / badge
+\definecolor{thesisLight}{HTML}{FDF4F5}        % Avorio-rosato chiarissimo per sfondi (Teoremi/Capitoli)
+\definecolor{debug}{HTML}{8A5CF6}              % Viola/Violetto di debug per parti da completare (sostituito per evitare conflitto con il giallo)
+
+% Colori derivati dalla palette di 5 macrocolori dell'utente:
+% Giallo Jasmine (#F6E27F)
+\definecolor{thesisYellow}{HTML}{F6E27F}       % Giallo Jasmine principale
+\definecolor{thesisYellowLight}{HTML}{FFFDEB}   % Sfondo giallo Jasmine chiarissimo
+% Beige Tan (#E2C391)
+\definecolor{thesisTan}{HTML}{E2C391}          % Marrone Tan principale
+\definecolor{thesisTanLight}{HTML}{FAF6EE}      % Sfondo Tan chiarissimo
+% Grigio Cenere/Salvia (#A8B7AB)
+\definecolor{thesisGreen}{HTML}{A8B7AB}        % Ash Grey principale
+\definecolor{thesisGreenLight}{HTML}{F1F4F2}   % Sfondo Ash Grey chiarissimo
+% Celeste/Light Blue (#9BBEC7)
+\definecolor{thesisBlue}{HTML}{9BBEC7}         % Light Blue principale
+\definecolor{thesisBlueLight}{HTML}{F0F5F7}    % Sfondo Light Blue chiarissimo
+
+% Colori per i listati di codice (listings)
+\definecolor{thesisCodeBg}{HTML}{E2DCDE}       % Sfondo grigio caldo accentuato per i listati
+\definecolor{thesisCodeBorder}{HTML}{C5BCBE}   % Bordo grigio caldo per i listati
+
+
+% ==========================================
+% CONFIGURAZIONE LINK E CITAZIONI (hyperref)
+% ==========================================
+% Questa configurazione sovrascrive i link del PDF, eliminando tutte le cornici azzurre
+% e rendendo neri tutti i collegamenti tranne le citazioni bibliografiche (che usano thesisAccent).
+\hypersetup{
+    colorlinks=true,            % Attiva il colore sul testo dei link (nessuna cornice azzurra)
+    linkcolor=black,            % Mantiene l'indice, le sezioni e le equazioni completamente neri
+    citecolor=thesisAccent,     % Le citazioni bibliografiche (il numero) saranno in thesisAccent
+    filecolor=black,            % Link ai file neri
+    urlcolor=black              % URL neri
+}
+
+% Per evitare errori di compilazione dovuti all'ordine di importazione dei pacchetti
+% in document.tex e finale.tex, ritardiamo la ridefinizione di biblatex all'inizio del documento.
+\AtBeginDocument{
+    % Colora anche le parentesi quadre delle citazioni [1] nel colore del tema (thesisAccent)
+    \DeclareCiteCommand{\cite}[\color{thesisAccent}\mkbibbrackets]
+      {\usebibmacro{prenote}}
+      {\usebibmacro{citeindex}%
+       \usebibmacro{cite}}
+      {\multicitedelim}
+      {\usebibmacro{postnote}}
+}
+
+% ==========================================
+% NUOVO COMANDO: \colorBox
+% ==========================================
+% Disegna una cornice (badge) attorno al testo con bordo colorato e sfondo sfumato chiarissimo.
+% Uso standard LaTeX: \colorBox[colore]{testo} (il colore è opzionale, default: thesisAccent)
+\newcommand{\colorBox}[2][thesisAccent]{%
+  \begingroup%
+  \setlength{\fboxsep}{3.5pt}%   % Spaziatura interna (padding)
+  \setlength{\fboxrule}{0.8pt}%  % Spessore del bordo del quadratino
+  \fcolorbox{#1}{#1!6!white}{#2}% % Bordo del colore scelto, sfondo al 6% e testo nero
+  \endgroup%
+}
+
+
+
+% ==========================================
+% GHIRIGORI / ANGOLI DECORATIVI
+% ==========================================
+\newcommand{\cornerFlourish}[1]{%
+  \begin{scope}[rotate=#1, scale=0.7, thesisPrimary, line cap=round, line join=round]
+    \draw[line width=1.8pt] (0,0) to[out=0,in=110] (1.8,-0.5) to[out=-70,in=180] (3,-2.2);
+    \draw[line width=1.8pt] (0,0) to[out=-90,in=20] (-0.5,-1.8) to[out=-160,in=90] (-2.2,-3);
+    \draw[line width=1.0pt] (0,0) to[out=-45,in=135] (1.2,-1.2) to[out=-45,in=90] (1.8,-2.2);
+    \fill (0,0) circle (4pt);
+    \fill (0.6,-0.2) circle (3pt);  \fill (-0.2,-0.6) circle (3pt);
+    \fill (1.3,-0.6) circle (3.5pt); \fill (-0.6,-1.3) circle (3.5pt);
+    \fill (2.2,-1.3) circle (2.5pt); \fill (-1.3,-2.2) circle (2.5pt);
+    \fill (2.7,-1.8) circle (2pt);   \fill (-1.8,-2.7) circle (2pt);
+    \draw[line width=0.8pt] (0.8,-0.3) to[out=-30,in=150] (1.4,-0.8);
+    \draw[line width=0.8pt] (-0.3,0.8) to[out=-120,in=60] (-0.8,-1.4);
+    \draw[line width=0.6pt] (1.8,-2.2) to[out=-45,in=135] (2.2,-2.6);
+  \end{scope}
+}
+
+\newcommand{\thesisCorners}{%
+  \AddToShipoutPictureBG*{%
+    \begin{tikzpicture}[remember picture, overlay]
+      \begin{scope}[shift={($(current page.north west)+(1.5cm,-1.5cm)$)}]
+        \cornerFlourish{0}
+      \end{scope}
+      \begin{scope}[shift={($(current page.north east)+(-1.5cm,-1.5cm)$)}, xscale=-1]
+        \cornerFlourish{0}
+      \end{scope}
+      \begin{scope}[shift={($(current page.south west)+(1.5cm,1.5cm)$)}, yscale=-1]
+        \cornerFlourish{0}
+      \end{scope}
+      \begin{scope}[shift={($(current page.south east)+(-1.5cm,1.5cm)$)}, xscale=-1, yscale=-1]
+        \cornerFlourish{0}
+      \end{scope}
+    \end{tikzpicture}%
+  }%
+}
+
+% ==========================================
+% LINEA DECORATIVA CON ROMBI
+% ==========================================
+\newcommand{\thesisRule}{%
+  \begin{tikzpicture}%
+    % Rombo sinistro (vuoto)
+    \draw[line width=\ruleThickness, thesisPrimary] (0,0) -- (\diamondHalf,\diamondHeight) -- (2*\diamondHalf,0) -- (\diamondHalf,-\diamondHeight) -- cycle;%
+    % Linea centrale
+    \draw[line width=\ruleThickness, thesisPrimary] (2*\diamondHalf+0.04,0) -- (\ruleLength-2*\diamondHalf cm-0.04cm,0);%
+    % Rombo destro (vuoto)
+    \draw[line width=\ruleThickness, thesisPrimary] (\ruleLength-2*\diamondHalf cm,0) -- (\ruleLength-\diamondHalf cm,\diamondHeight) -- (\ruleLength,0) -- (\ruleLength-\diamondHalf cm,-\diamondHeight) -- cycle;%
+  \end{tikzpicture}%
+}
+
+% ==========================================
+% STILE DELLE PARTI E DEI CAPITOLI
+% ==========================================
+
+% --- Stile delle Parti ---
+\titleclass{\part}{top} % Permette al testo di iniziare sulla stessa pagina della parte
+\titlespacing*{\part}{0pt}{\partSpaceAbove}{\partSpaceBelow}
+
+% -- Box per il numero della parte --
+\newcommand{\partNumberBox}[1]{%
+  \begin{tikzpicture}
+    \node[
+      fill=thesisAccent,
+      text=white,
+      rounded corners=15pt,
+      inner sep=20pt,
+      minimum width=2.5cm,
+      align=center,
+      font=\fontsize{\partNumberSize}{\partNumberLeading}\selectfont\bfseries
+    ] {#1};
+  \end{tikzpicture}%
+}
+
+% --- Parti Numerate ---
+\titleformat{\part}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {%
+    \parbox{\textwidth}{%
+      \centering
+      {\partNumberBox{\thepart}\endgraf}\vspace{\partNumToRule}%
+      \thesisRule\endgraf\vspace{\partRuleToTitle}%
+      {\fontsize{\partTitleSize}{\partTitleLeading}\selectfont\bfseries\scshape #1\endgraf}%
+    }%
+  }
+
+% --- Parti Non Numerate ---
+\titleformat{name=\part,numberless}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {%
+    \parbox{\textwidth}{%
+      \centering
+      {\fontsize{\partTitleSize}{\partTitleLeading}\selectfont\bfseries\scshape #1\endgraf}\vspace{6pt}%
+      \thesisRule%
+    }%
+  }
+
+% --- Stile dei Capitoli ---
+\titlespacing*{\chapter}{0pt}{\chapterSpaceAbove}{\chapterSpaceBelow}
+
+% --- Capitoli Numerati ---
+\titleformat{\chapter}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {%
+    \parbox{\textwidth}{%
+      \raggedleft
+      {\fontsize{\chapterNumberSize}{\chapterNumberLeading}\selectfont\bfseries\thechapter\endgraf}\vspace{\chapterNumToRule}%
+      \thesisRule\endgraf\vspace{\chapterRuleToTitle}%
+      {\fontsize{\chapterTitleSize}{\chapterTitleLeading}\selectfont\bfseries\scshape #1\endgraf}%
+    }%
+  }
+
+% --- Capitoli Non Numerati ---
+\titleformat{name=\chapter,numberless}[block]
+  {\normalfont}
+  {}
+  {0pt}
+  {%
+    \parbox{\textwidth}{%
+      \raggedleft
+      {\fontsize{\chapterTitleSize}{\chapterTitleLeading}\selectfont\bfseries\scshape #1\endgraf}\vspace{6pt}%
+      \thesisRule%
+    }%
+  }
+
+% ==========================================
+% INTESTAZIONI E PIE' DI PAGINA
+% ==========================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\small\thepage}
+\fancyhead[LO]{\small\scshape\rightmark}
+\fancyhead[RE]{\small\scshape\leftmark}
+
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\headrule}{%
+  \vspace{-2pt}%
+  \noindent\begin{tikzpicture}%
+    \draw[line width=\headerRuleThickness, thesisPrimary] (0,0) -- (\textwidth,0);%
+  \end{tikzpicture}%
+}
+
+% Prima pagina del capitolo: solo numero pagina in basso
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\small\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\headrule}{}%
+}
+
+% --- Uniforma lo stile delle liste di algoritmi, figure ed equazioni con titlesec ---
+\makeatletter
+\@ifundefined{float@listhead}{}{%
+  \renewcommand{\float@listhead}[1]{%
+    \chapter*{#1}%
+  }%
+}
+\makeatother
+
+% --- Traduzione e personalizzazione stile degli algoritmi (algorithm & algpseudocode) ---
+\makeatletter
+\AtBeginDocument{
+  \@ifpackageloaded{algorithm}{
+    \floatname{algorithm}{Algoritmo}
+    
+    % Ridefinisce lo stile "ruled" dell'algoritmo usando i colori del tema
+    \def\FS@ruled{%
+      \def\@fs@caddr{\bfseries}%
+      \let\@fs@capt\floatc@ruled
+      \def\@fs@pre{{\color{thesisAccent}\hrule height 1.0pt depth 0pt}\kern4pt}% Riga superiore bordeaux sottile
+      \def\@fs@post{\kern4pt{\color{thesisAccent}\hrule height 1.0pt depth 0pt}\relax}% Riga inferiore bordeaux sottile
+      \def\@fs@mid{\kern4pt{\color{thesisSecondary!40!white}\hrule height 0.5pt depth 0pt}\kern4pt}% Riga intermedia grigio-bordeaux sottile
+      \let\@fs@iftopcapt\iftrue
+    }
+  }{}
+  \@ifpackageloaded{algpseudocode}{
+    % Colora solo Require/Ensure in bordeaux, il resto in nero per alleggerire la lettura
+    \algrenewcommand\algorithmicrequire{\textcolor{thesisAccent}{\textbf{Require:}}}
+    \algrenewcommand\algorithmicensure{\textcolor{thesisAccent}{\textbf{Ensure:}}}
+    
+    % Rende i numeri di riga più piccoli e in grigio-bordeaux caldo
+    \renewcommand{\alglinenumber}[1]{\footnotesize\color{thesisSecondary}#1:}
+    
+    % Stile per i commenti (in grigio-bordeaux e corsivo)
+    \algrenewcommand\algorithmiccomment[1]{\hfill\textcolor{thesisSecondary}{\footnotesize$\triangleright$ \textit{#1}}}
+  }{}
+}
+\makeatother
+
+% ==========================================
+% DEFINIZIONE E PERSONALIZZAZIONE STILE TEOREMI
+% ==========================================
+\usepackage{amsthm}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+\newtheoremstyle{thesisplain}% name
+  {3pt}% Space above
+  {3pt}% Space below
+  {\itshape}% Body font
+  {}% Indent amount
+  {\bfseries\color{thesisAccent}}% Theorem head font
+  {.}% Punctuation after theorem head
+  {.5em}% Space after theorem head
+  {\thmname{#1}\thmnumber{ #2}\thmnote{ {\bfseries\color{black}(#3)}}}% Theorem head spec
+
+\newtheoremstyle{thesisdefinition}% name
+  {3pt}% Space above
+  {3pt}% Space below
+  {\normalfont}% Body font
+  {}% Indent amount
+  {\bfseries\color{thesisAccent}}% Theorem head font
+  {.}% Punctuation after theorem head
+  {.5em}% Space after theorem head
+  {\thmname{#1}\thmnumber{ #2}\thmnote{ {\bfseries\color{black}(#3)}}}% Theorem head spec
+
+\theoremstyle{thesisplain}
+\newtheorem{theorem}{Teorema}[chapter]
+\newtheorem{corollary}{Corollario}[theorem]
+
+\theoremstyle{thesisdefinition}
+\newtheorem{definition}{Definizione}[chapter]
+\newtheorem{proposition}{Proposizione}[chapter]
+
+% Wrapper tcolorbox per stili moderni con barra colorata a sinistra e sfondo chiaro
+\tcolorboxenvironment{theorem}{
+  colback=thesisBlueLight,
+  colframe=thesisBlue,
+  arc=0mm,
+  outer arc=0mm,
+  boxrule=0pt,
+  leftrule=3pt,
+  left=8pt,
+  right=8pt,
+  top=8pt,
+  bottom=8pt,
+  before skip=12pt,
+  after skip=12pt,
+  breakable
+}
+
+\tcolorboxenvironment{corollary}{
+  colback=thesisBlueLight,
+  colframe=thesisBlue,
+  arc=0mm,
+  outer arc=0mm,
+  boxrule=0pt,
+  leftrule=3pt,
+  left=8pt,
+  right=8pt,
+  top=8pt,
+  bottom=8pt,
+  before skip=12pt,
+  after skip=12pt,
+  breakable
+}
+
+\tcolorboxenvironment{definition}{
+  colback=thesisBlueLight,
+  colframe=thesisBlue,
+  arc=0mm,
+  outer arc=0mm,
+  boxrule=0pt,
+  leftrule=3pt,
+  left=8pt,
+  right=8pt,
+  top=8pt,
+  bottom=8pt,
+  before skip=12pt,
+  after skip=12pt,
+  breakable
+}
+
+\tcolorboxenvironment{proposition}{
+  colback=thesisGreenLight,
+  colframe=thesisGreen,
+  arc=0mm,
+  outer arc=0mm,
+  boxrule=0pt,
+  leftrule=3pt,
+  left=8pt,
+  right=8pt,
+  top=8pt,
+  bottom=8pt,
+  before skip=12pt,
+  after skip=12pt,
+  breakable
+}
+
+% ==========================================
+% STILE MODERNO PER I LISTINGS (CODICE)
+% ==========================================
+\usepackage{listings}
+\usepackage{courier}
+
+\lstset{
+  language=C++,
+  basicstyle=\small\ttfamily\color{thesisPrimary},
+  keywordstyle=\color{thesisAccent}\bfseries,
+  stringstyle=\color{thesisSecondary},
+  commentstyle=\color{thesisSecondary!70!white}\itshape,
+  morecomment=[l][\color{thesisSecondary!80!black}]{\#}, % Direttive preprocessore
+  % Numeri di riga elegantemente a sinistra
+  numbers=left,
+  numberstyle=\tiny\color{thesisSecondary!50!white},
+  numbersep=10pt,
+  % Layout e comportamenti
+  tabsize=4,
+  showspaces=false,
+  showtabs=false,
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=true,
+  extendedchars=true,
+  % Cornice e sfondo moderno
+  backgroundcolor=\color{thesisCodeBg},
+  frame=single,
+  framerule=0.5pt,
+  rulecolor=\color{thesisCodeBorder},
+  framesep=8pt,
+  xleftmargin=22pt,
+  xrightmargin=5pt,
+  aboveskip=15pt,
+  belowskip=15pt
+}
+
+\addto\captionsitalian{%
+  \renewcommand{\lstlistingname}{Codice}%
+  \renewcommand{\listalgorithmname}{Elenco degli Algoritmi}%
+}
+
+% ==========================================
+% STYLING PER IMMAGINI, FIGURE E DIDASCALIE
+% ==========================================
+
+% Colora l'etichetta delle didascalie (es. "Figura 1.1:") in bordeaux accent
+% e racchiude il contenuto in un tcolorbox grigio caldo soft
+\makeatletter
+\AtBeginDocument{
+  \@ifpackageloaded{caption}{
+    \DeclareCaptionFormat{thesisbox}{%
+      \begin{tcolorbox}[
+        colback=thesisSecondary!8!white, % Sfondo grigio caldo chiarissimo
+        colframe=thesisSecondary!60!black, % Bordo sinistro grigio caldo medio
+        arc=0mm,
+        outer arc=0mm,
+        boxrule=0pt,
+        leftrule=3pt,
+        left=8pt,
+        right=8pt,
+        top=4pt,
+        bottom=4pt,
+        before skip=6pt,
+        after skip=6pt
+      ]%
+      #1#2#3%
+      \end{tcolorbox}%
+    }
+    \captionsetup{
+      format=thesisbox,
+      labelfont={bf,color=thesisAccent},
+      font=small,
+      labelsep=colon,
+      singlelinecheck=off
+    }
+  }{}
+}
+\makeatother
+
+% Comando per aggiungere una cornice sottile attorno alle immagini
+% (utile per screenshot o diagrammi con sfondo completamente bianco)
+% Uso: \framegraphics[width=0.8\textwidth]{percorso/immagine}
+\newcommand{\framegraphics}[2][]{%
+  \begingroup%
+  \setlength{\fboxsep}{1pt}%     % Padding interno tra immagine e bordo
+  \setlength{\fboxrule}{0.5pt}%    % Spessore del bordo grigio-bordeaux
+  \fcolorbox{thesisSecondary!25!white}{white}{\includegraphics[#1]{#2}}%
+  \endgroup%
+}

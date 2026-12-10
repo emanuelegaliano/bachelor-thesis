@@ -1,0 +1,120 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Dati Reali}\label{cap:dati_reali}
+\lettrine{D}{opo} aver analizzato il comportamento dei modelli su dati simulati artificialmente, in questo capitolo viene illustrata l'applicazione delle stesse metodologie a dati clinici reali, ottenuti tramite \colorBox[thesisAccent]{\cite{adniData} \citeauthor{adniData}},  provenienti da pazienti affetti dal morbo di Alzheimer . L'utilizzo di dati reali introduce sfide importanti, in quanto le misurazioni biologiche reali contengono rumore e richiedono passaggi preliminari di pulizia per poter essere utilizzate correttamente dagli algoritmi di regressione.
+
+\section{Preprocessing dei Dati}\label{sec:preprocessing_dati_reali}
+
+Nel contesto dell'applicazione su pazienti reali, prima di poter fornire le misurazioni cliniche ai modelli di progressione, è necessario effettuare una fase di preparazione dei dati. Questa fase, chiamata in gergo tecnico \emph{preprocessing}, serve a pulire le immagini e a uniformare le scale di misura.
+
+\subsection{Preparazione delle Immagini Cerebrali}\label{subsec:preprocessing_paper}
+Il dataset reale principale utilizzato in questo lavoro si basa sulle risonanze magnetiche cerebrali (MRI) elaborate secondo la pipeline descritta da \colorBox[thesisAccent]{\cite{puglisi2024enhancing} \citeauthor{puglisi2024enhancing}} nella \colorBox[thesisDark]{sezione 3}. In questo studio, le immagini grezze dei pazienti vengono ripulite e allineate attraverso una serie di passaggi standard per rimuovere eventuali disturbi dello scanner, eliminare le parti dell'immagine non necessarie (come il cranio e gli altri tessuti esterni) e orientare i cervelli in uno spazio comune in modo che siano direttamente confrontabili tra loro. 
+Successivamente, a partire da queste immagini allineate, vengono calcolati i volumi delle singole aree cerebrali collegate all'Alzheimer (come l'ippocampo o l'amigdala). Per compensare le differenze naturali nella dimensione della testa di ciascun paziente, questi volumi vengono espressi in percentuale rispetto al volume totale del cervello. Tutti i dettagli e le specifiche tecniche di questa elaborazione sono discussi approfonditamente nel paper originale \colorBox[thesisAccent]{\cite{puglisi2024enhancing} \citeauthor{puglisi2024enhancing}}.
+
+\subsection{Adattamento per Graph-EBM}\label{subsec:preprocessing_locale}
+Su questo file viene eseguito un ulteriore e minimale preprocessing locale prima di addestrare i modelli:
+\begin{itemize}
+    \item Vengono scartati i pazienti con informazioni parziali o dati mancanti;
+    \item Le diagnosi cliniche dei pazienti (originariamente codificate in varie categorie) vengono semplificate in un formato binario, indicando i soggetti sani con lo stato $0$ e i soggetti affetti da Alzheimer con lo stato $1$;
+    \item Infine, durante la fase in cui il modello stima la distribuzione probabilistica di ogni area cerebrale i valori vengono normalizzati con una feature presente nel CSV di input, che rappresenta il volume totale del cervello di ciascun paziente. In questo modo, i volumi delle singole aree cerebrali vengono espressi come percentuale del volume totale del cervello, garantendo che le misurazioni siano comparabili tra pazienti con dimensioni cerebrali diverse.
+\end{itemize}
+
+\section{Analisi Esplorativa dei Biomarker}\label{sec:analisi_esplorativa_dati_reali}
+
+Al fine di comprendere la natura dei dati reali e verificare l'esistenza di una chiara separazione biologica tra soggetti sani e malati, viene svolta un'indagine preliminare sui dati (detta \emph{analisi esplorativa}). Questa indagine permette di verificare l'equilibrio del gruppo di pazienti (la coorte) e di visualizzare come variano i volumi del cervello a causa della patologia.
+
+\subsection{Bilanciamento del Dataset}\label{subsec:bilanciamento_dataset}
+Si può osservare quanti soggetti appartengono a ciascuna categoria grazie alla \colorBox[thesisDark]{Figura \ref{fig:plot_bilanciamento}}, che illustra la distribuzione tra controlli sani (CN) e pazienti affetti da Alzheimer (AD).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.6\textwidth]{images/dati_reali/plot_bilanciamento.pdf}
+    \caption{Bilanciamento dei soggetti nel dataset ADNI reale. Il grafico mostra il numero e la percentuale di controlli sani (CN, in blu) e pazienti affetti da Alzheimer (AD, in bordeaux).}
+    \label{fig:plot_bilanciamento}
+\end{figure}
+
+Il dataset risulta leggermente sbilanciato, con circa il $64\%$ di controlli sani e il $36\%$ di pazienti malati.
+
+\subsection{Distribuzione e Atrofia dei Biomarker}\label{subsec:distribuzione_biomarker}
+Per osservare come la malattia influisce sulla struttura del cervello, si possono visualizzare le distribuzioni dei volumi di tutte le $18$ aree cerebrali di interesse. Nella \colorBox[thesisDark]{Figura \ref{fig:plot_gaussiane}} viene riportato il grafico di densità (KDE) per ciascuna di tali aree.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_reali/plot_gaussiane.pdf}
+    \caption{Distribuzione della densità dei volumi di ciascuno dei 18 biomarker cerebrali, confrontando i controlli sani (CN, in blu) e i pazienti affetti da Alzheimer (AD, in bordeaux).}
+    \label{fig:plot_gaussiane}
+\end{figure}
+
+Dall'osservazione visiva delle curve emergono in modo chiaro le alterazioni tipiche del morbo di Alzheimer:
+\begin{itemize}
+    \item \textbf{Restringimento (Atrofia):} Strutture fondamentali per la memoria come l'ippocampo (\emph{Hippocampus}) e l'amigdala (\emph{Amygdala}) mostrano una netta riduzione del volume nei pazienti AD (la curva bordeaux è spostata a sinistra rispetto a quella blu).
+    \item \textbf{Allargamento compensatorio:} Al contrario, i ventricoli (come il \emph{Lateral Ventricle}) sono visibilmente più grandi nei malati (la curva bordeaux è spostata a destra). Poiché il tessuto cerebrale circostante si restringe, queste cavità piene di liquido si espandono per riempire lo spazio vuoto.
+\end{itemize}
+
+Tale comportamento risulta ancora più evidente isolando e confrontando direttamente queste due aree chiave tramite i box plot mostrati nella \colorBox[thesisDark]{Figura \ref{fig:plot_confronto}}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{images/dati_reali/plot_confronto.pdf}
+    \caption{Confronto diretto del volume relativo dell'ippocampo (a sinistra) e dei ventricoli laterali (a destra) tra controlli sani (CN, in blu) e pazienti malati (AD, in bordeaux).}
+    \label{fig:plot_confronto}
+\end{figure}
+
+\subsection{Correlazione tra Aree Cerebrali}\label{subsec:correlazione_biomarker}
+Infine, è possibile studiare come le variazioni dei volumi delle diverse aree siano collegate tra loro. Nella \colorBox[thesisDark]{Figura \ref{fig:plot_correlazione}} viene rappresentata la mappa delle correlazioni (una griglia colorata che indica con sfumature di rosso le relazioni dirette e con sfumature di blu quelle inverse).
+
+La mappa evidenzia conferma l'ipotesi che alcune aree sono correlate o inversamente correlate tra di loro, facendo pensare a uno sviluppo parallelo della malattia in più regioni del cervello. 
+
+Queste analisi confermano che il dataset ADNI reale riflette i processi biologici noti della demenza, risultando valido per il training dell'applicazione dei modelli visti nei capitoli precedenti.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=.9\textwidth]{images/dati_reali/plot_correlazione.pdf}
+    \caption{Mappa delle correlazioni lineari (Pearson) tra i volumi delle 18 aree cerebrali del dataset. I toni rossi indicano una correlazione positiva (le aree variano nella stessa direzione), mentre i toni blu indicano una correlazione inversa.}
+    \label{fig:plot_correlazione}
+\end{figure}
+
+\section{Applicazione dei Modelli}\label{sec:applicazione_modelli_reali}
+
+Dopo aver validato l'efficacia dei modelli proposti in ambiente controllato, le tre metodologie principali sono state addestrate sui dati clinici reali del dataset ADNI per inferire la sequenza temporale di atrofia delle $18$ aree cerebrali di interesse. In questa fase, i modelli considerati per il confronto sono la baseline Fonteijn, il modello GMM Aligned e l'MLP addestrato con Knowledge Distillation.
+
+\subsection{Estrazione Degli Ordini Totali}\label{subsec:estrazione_ordini_reali}
+
+La pipeline di estrazione degli ordini temporali totali dai dati reali segue lo stesso schema utilizzato per i dati simulati, proposto nel \colorBox[thesisDark]{Capitolo \ref{cap:estrazione_ordini}}.
+
+I risultati degli allineamenti posizionali degli ordini estratti sono visualizzati nella \colorBox[thesisDark]{Figura \ref{fig:plot_confronto_ordini}}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.9\textwidth]{images/dati_reali/plot_confronto_ordini_bot.pdf}
+    \caption{Allineamenti posizionali tramite slopegraph degli ordini temporali totali estratti sui dati reali ADNI, confrontando la baseline Fonteijn MCMC con i modelli GMM Aligned (sinistra) e MLP Aligned (destra). Le linee verdi indicano posizioni stabili o variazioni minime, mentre le linee arancioni e rosse evidenziano spostamenti posizionali crescenti.}
+    \label{fig:plot_confronto_ordini}
+\end{figure}
+
+L'analisi quantitativa degli allineamenti tra gli ordini estratti dai diversi modelli mostra che il modello GMM Aligned e l'MLP addestrato con Knowledge Distillation ottengono risultati non eccessivamente allineati rispetto alla baseline Fonteijn, con un valore di Kendall $\tau = -0.020$ per Fonteijn vs GMM Aligned, e $\tau = 0.176$ per Fonteijn vs MLP Aligned.
+
+\subsection{Ricostruzione del Grafo di Progressione (TGML)}\label{subsec:ricostruzione_grafo_reali}
+
+Al fine di estrarre le relazioni di dipendenza parziale, a partire dalle matrici di score $S$ ottimizzate dai modelli gmm e mlp è stato applicato il framework \emph{Task Graph Maximum Likelihood} (TGML) formalizzato nella \colorBox[thesisDark]{Sezione \ref{sec:ottimizzazione-tgml}} e descritto nella pipeline della \colorBox[thesisDark]{Sezione \ref{sec:campionamento-sequenze}}.
+
+L'analisi strutturale dei due grafi di dipendenza ottenuti evidenzia differenze cruciali dal punto di vista biologico e clinico, spiegabili attraverso i riscontri presenti in letteratura:
+\begin{enumerate}
+    \item \textbf{Incoerenza del Grafo MLP:} Nel DAG stimato dal modello MLP Aligned (\colorBox[thesisDark]{Figura \ref{fig:plot_dag_gmm_mlp}}), i ventricoli, in particolare l'area del ventricolo laterale inferiore, si posizionano alla radice del grafo (in cima), descrivendo l'espansione ventricolare come un evento primario che causa l'atrofia dell'ippocampo e del parenchima. Questa rappresentazione contrasta con le evidenze mediche documentate da \colorBox[thesisAccent]{\cite{apostolova2012hippocampal} \citeauthor{apostolova2012hippocampal}}, secondo cui la ventricolomegalia\footnote{La ventricolomegalia è un allargamento dei ventricoli cerebrali, causata da un accumulo di fluido cerebrospinale.} è un fenomeno passivo e secondario:
+    \begin{quote}
+        \emph{``Ventriculomegaly is commonly observed in most neurodegenerative disorders and results from passive enlargement of the lateral, third and fourth ventricles following brain parenchymal shrinkage.''}
+    \end{quote}
+    L'espansione dei ventricoli è quindi un evento meccanico indotto dal restringimento del parenchima cerebrale circostante. Collocarli all'inizio della catena di dipendenze temporali risulta biologicamente incoerente rispetto al reale processo fisiopatologico.
+    
+    \item \textbf{Plausibilità clinica del Grafo GMM:} Al contrario, nel grafo generato da GMM Aligned (\colorBox[thesisDark]{Figura \ref{fig:plot_dag_gmm_mlp}}), l'amigdala (\emph{amygdala}) e l'ippocampo (\emph{hippocampus}) si collocano correttamente alla radice dell'albero di progressione, mentre l'dilatazione ventricolare si posiziona nei livelli inferiori come conseguenza, rispecchiando i risultati di \colorBox[thesisAccent]{\cite{coupe2019lifespan} \citeauthor{coupe2019lifespan}}:
+    \begin{quote}
+        \emph{``Their results show an early divergence between the pathological models and the normal trajectory of ageing of the hippocampus before age 40, and of the amygdala around age 40... Earlier and more noticeable atrophy of the hippocampus and amygdala, and early enlargement of the lateral ventricles in patients with Alzheimer's disease.''}
+    \end{quote}
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{images/dati_reali/plot_dag_gmm.pdf}
+    \\[0.2cm]
+    \includegraphics[width=0.88\textwidth]{images/dati_reali/plot_dag_mlp.pdf}
+    \caption{DAG di dipedenza, ricostruiti tramite ottimizzazione TGML per i modelli GMM Aligned (in alto) e MLP Aligned (in basso) sui dati reali di ADNI.}
+    \label{fig:plot_dag_gmm_mlp}
+\end{figure}

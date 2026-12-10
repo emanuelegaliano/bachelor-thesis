@@ -1,0 +1,118 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+
+\documentclass[12pt,a4paper,openright,twoside]{book}
+
+\usepackage{hyperref}
+\usepackage[italian]{babel}
+
+\usepackage[utf8x]{inputenc} %Linux
+\usepackage{amsmath, amssymb, bm}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\usepackage{xcolor}
+
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,tableposition=top]{caption}
+
+
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage[chapter]{algorithm}
+\usepackage{algpseudocode}
+\setcounter{tocdepth}{3} % fa apparire le subsubsection nell'indice
+\setcounter{secnumdepth}{3} % e le numera
+
+
+\usepackage{amsmath}
+\usepackage{framed}
+\usepackage{amssymb}   % (consigliato) fornisce \mathbb
+
+% Consigliato con biblatex (gestisce bene le virgolette)
+\usepackage{csquotes}
+\usepackage[
+    backend=bibtex,
+    style=numeric,
+    sorting=none
+]{biblatex}
+
+\addbibresource{bibliography.bib}
+
+\usepackage{float}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, shapes.geometric, calc}
+
+% --- Carica il tema comune (colori, stile capitoli, intestazioni) ---
+\input{parts/misc/common.tex}
+
+% Configurazione per l'indice delle equazioni
+\usepackage[titles]{tocloft}
+\newcommand{\listequationsname}{Elenco delle Equazioni}
+\newlistof{myequations}{equ}{\listequationsname}
+\setlength{\cftmyequationsnumwidth}{3.0em}
+\setlength{\cftmyequationsindent}{\cftfigindent}
+\newcommand{\myequation}[1]{%
+\addcontentsline{equ}{myequations}{\protect\numberline{\theequation}#1}\par}
+
+\begin{document}
+\frontmatter
+
+%Inserisce qui il frontespizio
+\input{parts/frontespizio} %<- richiama il file "parts/titlepage.tex" che contiene il frontespizio
+
+\title{Inferenza di DAG di dipendenza da osservazioni di co-occorrenza}
+\author{Emanuele Galiano}
+
+%Inserisce qui l'abstract
+\input{parts/abstract}
+\newpage
+
+\tableofcontents
+
+\mainmatter
+
+\input{parts/chapters/introduzione}
+
+\input{parts/part_one}
+
+\input{parts/chapters/modello_generativo}
+\input{parts/chapters/ottimizzazione}
+\input{parts/chapters/estrazione_ordini}
+\input{parts/chapters/interludio_baseline}
+
+\input{parts/part_two}
+
+\input{parts/chapters/dati_sintetici}
+\input{parts/chapters/dati_reali}
+
+\input{parts/conclusione} 
+
+\appendix
+\input{parts/part_three}
+\input{parts/appendici/dimostrazioni}
+\input{parts/appendici/classi_equivalenza}
+\input{parts/appendici/architettura_libreria}
+
+
+% Inserisce gli indici di figure, tabelle, equazioni, codice e algoritmi
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listequationsname}
+\listofmyequations
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listalgorithmname}
+\listofalgorithms
+
+\newpage
+\printbibliography[heading=bibintoc]
+
+\backmatter
+
+\end{document}

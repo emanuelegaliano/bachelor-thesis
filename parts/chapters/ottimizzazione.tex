@@ -1,0 +1,1297 @@
+% Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+\chapter{Metodi di Ottimizzazione}\label{cap:ottimizzazione}
+
+\lettrine{L}{a} ricostruzione del grafo di dipendenza a partire da osservazioni binarie, definita in precedenza in termini di massima likelihood, richiede la stima del DAG \(G\) che massimizza la probabilità dei dati osservati secondo il modello generativo introdotto. Questa formulazione è concettualmente naturale, ma conduce a un problema di ottimizzazione combinatoria, ché la variabile da stimare appartiene allo spazio discreto dei grafi aciclici diretti su \(n\) nodi.
+
+L'obiettivo di questo capitolo è discutere le principali strategie di ottimizzazione applicabili al problema. Si considera innanzitutto un approccio esatto, basato sulla ricerca esaustiva tra tutti i DAG candidati, che costituisce una baseline teoricamente corretta ma computazionalmente proibitiva già per valori moderati di \(n\). Questa analisi mette in evidenza il collo di bottiglia combinatorio del problema e motiva l'introduzione di approcci alternativi, basati su rilassamenti continui e su tecniche di ottimizzazione differenziabile.
+
+\section{Ottimizzazione del Grafo Ottimale}\label{sec:ottimizzazione-grafo}
+La stima del grafo ottimale può essere espressa come
+\begin{equation}\label{eq:ottimizzazione-grafo}
+    G^* = \argmax_{\hat{G} \in \mathcal{D}_n} \log P(D \mid \hat{G})
+\end{equation}
+\myequation{Formulazione del problema di ottimizzazione del grafo ottimale.}
+dove \(\mathcal{D}_n\) denota \emph{l'insieme di tutti i DAG} su \(n\) nodi, \(D\) è il dataset \textbf{osservato} e $\hat{G}$ è il grafo candidato calcolato sul dataset corrente (come spiegato in \colorBox[thesisDark]{Sezione \ref{subsec:max_likelihood}} in \colorBox[thesisDark]{Equazione \ref{eq:likelihood_dataset_finale}}). Poiché lo \emph{spazio di ricerca} è discreto e la sua cardinalità cresce molto rapidamente con \(n\), la scelta dell'algoritmo di ottimizzazione è un aspetto centrale del problema.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+    \begin{tikzpicture}[
+      % Stili dei nodi
+      box/.style={draw=thesisPrimary, fill=thesisLight, rounded corners=4pt, thick, align=center, font=\small},
+      cloud/.style={draw=thesisSecondary!50, fill=thesisLight!50, dashed, rounded corners=12pt, thick, minimum width=10.5cm, minimum height=5.5cm},
+      % Stili per i grafi di esempio (neutro)
+      gnode/.style={circle, draw=thesisPrimary, fill=thesisAccent!15, minimum size=0.45cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      % Stili per nodi colorati per ID
+      gnodeBlue/.style={circle, draw=thesisBlue, fill=thesisBlueLight, minimum size=0.45cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      gnodeYellow/.style={circle, draw=thesisYellow, fill=thesisYellowLight, minimum size=0.45cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      gnodeGreen/.style={circle, draw=thesisGreen, fill=thesisGreenLight, minimum size=0.45cm, font=\scriptsize\bfseries, inner sep=0pt, thick},
+      gnode_opt/.style={circle, draw=thesisAccent, fill=thesisAccent!30, minimum size=0.45cm, font=\scriptsize\bfseries, inner sep=0pt, very thick},
+      garrow/.style={-Stealth, thick, thesisPrimary},
+      garrow_opt/.style={-Stealth, very thick, thesisAccent},
+      % Altri stili
+      title/.style={font=\bfseries\small, text=thesisDark},
+      arrow/.style={-Stealth, line width=1.5pt, thesisPrimary}
+    ]
+
+      % 1. DATASET D (a sinistra) - ridotto
+      \node[box, minimum width=2.8cm, minimum height=3.4cm, label={[font=\bfseries\small, text=thesisDark]above:Dataset Osservato $D$}] (dataset) at (0, 0) {};
+      
+      % Esempio di righe del dataset (centrate all'interno del box)
+      \node[font=\footnotesize\ttfamily, align=center] at (0, 0) {
+        $x^{(1)} = [1, 0, 0]$ \\
+        $x^{(2)} = [1, 1, 0]$ \\
+        $x^{(3)} = [1, 1, 0]$ \\
+        $x^{(4)} = [1, 0, 1]$ \\
+        $x^{(5)} = [1, 1, 1]$ \\
+        $\;\vdots$
+      };
+
+
+      % Testo descrittivo dell'ottimizzazione posizionato sopra e sotto la linea
+      \node[above=3pt, font=\bfseries\small, text=thesisDark, align=center] at (3.3, 0) {Ottimizzazione\\ $\argmax_{G}$};
+      \node[font=\scriptsize\itshape, text=thesisSecondary, align=center] at (3.3, -0.9) {Massimizzazione\\ log-likelihood\\ $\log P(D \mid G)$};
+
+      % 3. SPAZIO DI RICERCA D_n (a destra, traslato a X=11)
+      \node[cloud] (space) at (11.0, 0) {};
+      \node[title, anchor=south, text=thesisSecondary] at (space.north) {Spazio di Ricerca $\mathcal{D}_n$ (tutti i DAG su $n$ nodi)};
+
+      % --- Grafo 1 (Disconnesso) ---
+      \node[font=\footnotesize\bfseries, text=thesisDark] at (8.0, 2.3) {$G_1$};
+      \node[gnodeBlue] (g1_1) at (7.3, 1.8) {1};
+      \node[gnodeYellow] (g1_2) at (8.7, 1.8) {2};
+      \node[gnodeGreen] (g1_3) at (8.0, 1.0) {3};
+
+      % --- Grafo 3 (Collider) ---
+      \node[font=\footnotesize\bfseries, text=thesisDark] at (14.0, 2.3) {$G_3$};
+      \node[gnodeBlue] (g3_1) at (13.3, 1.8) {1};
+      \node[gnodeYellow] (g3_2) at (14.7, 1.8) {2};
+      \node[gnodeGreen] (g3_3) at (14.0, 1.0) {3};
+      \draw[garrow] (g3_3) -- (g3_1);
+      \draw[garrow] (g3_3) -- (g3_2);
+
+      % --- Grafo 2 (Catena 3 -> 2 -> 1) ---
+      % Etichetta posizionata sotto (Y=-2.6) per evitare la freccia rossa
+      \node[font=\footnotesize\bfseries, text=thesisDark] at (8.0, -2.6) {$G_2$};
+      \node[gnodeBlue] (g2_1) at (7.3, -1.0) {1};
+      \node[gnodeYellow] (g2_2) at (8.7, -1.0) {2};
+      \node[gnodeGreen] (g2_3) at (8.0, -1.8) {3};
+      \draw[garrow] (g2_2) -- (g2_1);
+      \draw[garrow] (g2_3) -- (g2_2);
+
+      % --- Grafo Ottimo (Fork {2,3} -> 1) ---
+      % Box di evidenziazione per il grafo ottimo
+      \node[draw=thesisAccent, fill=thesisAccent!8, rounded corners=6pt, thick, minimum width=3.4cm, minimum height=2.5cm] (opt_box) at (14.0, -1.35) {};
+      \node[font=\bfseries\small, text=thesisAccent] at (14.0, -0.3) {$\hat{G}$ (Ottimo) $\checkmark$};
+
+      \node[gnodeBlue, draw=thesisAccent, fill=thesisAccent!30, very thick] (go_1) at (14.0, -0.9) {1};
+      \node[gnodeYellow, draw=thesisAccent, fill=thesisAccent!30, very thick] (go_2) at (13.3, -1.8) {2};
+      \node[gnodeGreen, draw=thesisAccent, fill=thesisAccent!30, very thick] (go_3) at (14.7, -1.8) {3};
+      \draw[garrow_opt] (go_2) -- (go_1);
+      \draw[garrow_opt] (go_3) -- (go_1);
+      \node[font=\scriptsize\bfseries, text=thesisAccent] at (14.0, -2.35) {Massima Likelihood};
+
+      % 2. UNICA FRECCIA DI OTTIMIZZAZIONE E SELEZIONE (definita alla fine perché referenzia opt_box)
+      \draw[-Stealth, line width=1.5pt, thesisAccent] (1.6, 0) -- (10.0, 0) to[out=0, in=180] (opt_box.west);
+
+    \end{tikzpicture}%
+  }
+  \caption{Rappresentazione concettuale del problema di ottimizzazione del grafo ottimale. A partire dal dataset osservato $D$, il processo di ottimizzazione esplora lo spazio combinatorio discreto $\mathcal{D}_n$ dei DAG etichettati. Ciascun grafo candidato viene valutato; il grafo ottimale $\hat{G}$ è quello che massimizza la log-likelihood.}
+  \label{fig:ottimizzazione_grafo_concettuale}
+\end{figure}
+
+\section{Brute Force}\label{sec:ottimizzazione-brute-force}
+L'approccio più diretto consiste nell'\textbf{enumerare} tutti i DAG candidati su \(n\) nodi e nel valutare, per ciascuno di essi, la log-likelihood del dataset osservato. Si tratta del metodo concettualmente più semplice e, dal punto di vista teorico, di un \textbf{procedimento esatto}: se l'enumerazione è completa, il grafo restituito è effettivamente un \emph{massimizzatore} della likelihood nel modello considerato.
+
+Per rendere la valutazione più \emph{efficiente}, è conveniente aggregare preliminarmente le osservazioni identiche e lavorare sui soli stati distinti osservati. Indicando con \(X_{\mathrm{obs}}\) l'insieme delle maschere binarie distinte presenti nel dataset e con \(c(x)\) la frequenza della maschera \(x \in X_{\mathrm{obs}}\), la log-likelihood di un grafo candidato \(G\) può essere riscritta come
+\begin{equation}\label{eq:brute_force_likelihood}
+\log P(D \mid G) = \sum_{x \in X_{\mathrm{obs}}} c(x)\,\log P(x \mid G)
+\end{equation}
+\myequation{Formulazione della log-likelihood per l'algoritmo brute force utilizzando le frequenze empiriche.}
+
+In questo modo non è necessario riesaminare singolarmente tutte le \(M\) osservazioni: per ogni candidato \(G\) è sufficiente calcolare \(P(x \mid G)\) una sola volta per ciascuna maschera distinta, pesando poi tale contributo con la corrispondente molteplicità. Come visto nella \colorBox[thesisDark]{Sezione \ref{subsec:max_likelihood}} in equazione \colorBox[thesisDark]{Equazione \ref{eq:likelihood_dataset_frequenze}} si può ottenere una formulazione equivalente della log-likelihood che evidenzia il ruolo dei conteggi \(c(x)\) e delle probabilità \(P(x \mid G)\) calcolate sui grafi candidati.
+
+L'algoritmo risultante è riportato nello pseudocodice in \colorBox[thesisDark]{Algoritmo \ref{alg:bruteforce}}.
+
+\begin{algorithm}[H]
+\caption{Brute-force per la stima di \(\hat G\)}
+\label{alg:bruteforce}
+\begin{algorithmic}[1]
+\Require dataset \(D = \{x^{(1)},\dots,x^{(M)}\}\)
+\State costruisci i conteggi \(c(x)\) per ogni \(x \in X_{\mathrm{obs}}\)
+\State \(bestScore \gets -\infty\)
+\State \(bestGraph \gets \varnothing\)
+\For{ogni DAG candidato \(G\) su \(n\) nodi}
+    \State calcola \(P(x \mid G)\) per ogni \(x \in X_{\mathrm{obs}}\)
+    \State \(score(G) \gets \sum_{x \in X_{\mathrm{obs}}} c(x)\log P(x \mid G)\)
+    \If{\(score(G) > bestScore\)}
+        \State \(bestScore \gets score(G)\)
+        \State \(bestGraph \gets G\)
+    \EndIf
+\EndFor
+\State \Return \(bestGraph\)
+\end{algorithmic}
+\end{algorithm}
+
+Dal punto di vista computazionale, è utile distinguere tra il costo del preprocessing del dataset e quello della ricerca esaustiva nello spazio dei grafi candidati.
+
+\subsection{Preprocessing del dataset}\label{subsec:preprocessing}
+La costruzione dei conteggi \(c(x)\) richiede di visitare tutte le \(M\) osservazioni, ciascuna rappresentata da un vettore binario di lunghezza \(n\). Il costo temporale di questa fase è dunque
+\[
+O(Mn).
+\]
+Dal punto di vista della memoria, è necessario memorizzare le frequenze associate alle maschere distinte osservate. Se \(U = |X_{\mathrm{obs}}|\) denota il numero di stati distinti presenti nel dataset, lo spazio richiesto da questa fase è pari a
+\[
+O(U).
+\]
+
+\subsection{Valutazione dei grafi candidati}\label{subsec:valutazione-candidati}
+Sia \(a_n\) il numero di DAG etichettati su \(n\) nodi. Il ciclo esterno dell'algoritmo viene eseguito \textbf{una volta} per ciascun grafo candidato. Per un singolo DAG \(G\), il calcolo delle quantità \(P(x \mid G)\) per tutti gli stati osservati può essere effettuato tramite una programmazione dinamica sul reticolo dei sottoinsiemi dei nodi, con costo
+\[
+O(n2^n).
+\]
+A questo si aggiunge il costo necessario ad accumulare i contributi delle \(U\) maschere distinte osservate nella log-likelihood, pari a
+\[
+O(U).
+\]
+Ne segue che la valutazione di un singolo candidato richiede complessivamente
+\[
+O(n2^n + U).
+\]
+
+Poiché tale operazione viene ripetuta per tutti i \(a_n\) grafi candidati, il costo complessivo della fase di ricerca è
+\[
+O\!\left(a_n\,(n2^n + U)\right).
+\]
+
+\subsection{Complessità totale}\label{subsec:complessita-totale}
+Combinando il costo del preprocessing con quello della ricerca esaustiva, si ottiene la seguente \textbf{complessità temporale} totale:
+\[
+O\!\left(Mn + a_n\,(n2^n + U)\right).
+\]
+Poiché il numero \(a_n\) di DAG etichettati cresce molto rapidamente con \(n\), il termine dominante è quello associato all'enumerazione dei grafi candidati, che rende l'approccio brute-force praticabile soltanto per istanze di dimensione molto ridotta.
+
+Per quanto riguarda la memoria, oltre allo spazio \(O(U)\) richiesto per memorizzare i conteggi delle osservazioni, la valutazione di un singolo candidato richiede strutture di programmazione dinamica di dimensione \(O(2^n)\), nonché una rappresentazione del grafo di costo \(O(n^2)\). La \textbf{complessità spaziale} complessiva è quindi
+\[
+O(2^n + n^2 + U).
+\]
+Anche in questo caso il termine dominante è in genere quello dovuto alla programmazione dinamica sugli stati binari.
+
+In conclusione, il brute-force fornisce una procedura esatta per la stima del grafo ottimale, ma presenta una complessità esponenziale sia nel numero di candidati da valutare sia nel costo della valutazione di ciascun candidato. Questo limite computazionale motiva la ricerca di formulazioni alternative, nelle quali il problema discreto venga approssimato mediante una rappresentazione continua e ottimizzato con metodi basati sul gradiente.
+
+\bigskip
+\noindent
+La validazione empirica di questo limite computazionale e il confronto delle prestazioni con i metodi basati su rilassamento continuo sono descritti negli esperimenti riportati nel \colorBox[thesisDark]{Capitolo~\ref{cap:dati_sintetici}}.
+
+\section{Rilassamento Continuo del Problema}\label{sec:ottimizzazione-rilassamento}
+Il problema di ottimizzazione descritto nelle sezioni precedenti è \emph{intrinsecamente combinatorio}: lo spazio di ricerca è l'insieme $\mathcal{D}_n$ dei DAG su $n$ nodi e ogni valutazione della funzione obiettivo richiede di scorrere tutti gli ordinamenti topologici compatibili. Questa procedura brute-force non scala al crescere della dimensione del problema.
+
+Una strategia alternativa consiste nel \textbf{rilassare} il problema introducendo parametri continui differenziabili. Il grafo $G$ viene sostituito da una matrice di score $S \in \mathbb{R}^{n \times n}$, in cui il coefficiente $S_{ij}$ rappresenta la \emph{propensione}\footnote{Si noti che questa definizione permetterà di catturare ordinamenti tipici in maniera statistica, ma si disconnette dalla definizione causale di un grafo.} del nodo $i$ a precedere il nodo $j$ in un ordinamento latente.
+
+L'idea chiave è trasformare la somma discreta in una \emph{marginalizzazione approssimata differenziabile}: si introduce una distribuzione continua su permutazioni morbide (matrici doppiamente stocastiche in $\mathcal{B}_n$, si veda la \colorBox[thesisDark]{Sezione~\ref{subsec:ottimizzazione-sinkhorn-matrici-stocastiche}}), parametrizzata da $S$, sulla quale calcolare expectation e differenziazione. Essendo differenziabile rispetto a $S$, la log-likelihood approssimata può essere ottimizzata tramite discesa del gradiente.
+
+\section{L'Operatore di Sinkhorn}\label{sec:ottimizzazione-sinkhorn}
+
+Un elemento centrale del metodo è l'operatore di Sinkhorn, che fornisce un'approssimazione \emph{differenziabile e continua} delle permutazioni discrete. Esso svolge per le permutazioni un ruolo \textbf{analogo} a quello della funzione softmax per le distribuzioni su insiemi finiti, ed è stato introdotto nel contesto del Machine Learning dall'articolo \colorBox[thesisAccent]{\cite{mena2018sinkhorn} \citeauthor{mena2018sinkhorn}}.
+
+\subsection{Matrici Doppiamente Stocastiche e Poliedro di Birkhoff}\label{subsec:ottimizzazione-sinkhorn-matrici-stocastiche}
+Una matrice $P \in R^{n \times n}$ con coefficienti non negativi è detta \emph{doppiamente stocastica} se le somme di ogni riga e di ogni colonna sono tutte uguali a $1$:
+\[
+\sum_{j=1}^n P_{ij} = 1 \quad \forall i, \sum_{i=1}^n P_{ij} = 1 \quad \forall j.
+\]
+Il poliedro di Birkhoff $\mathcal{B}_n \subset \mathbb{R}^{n \times n}$ è definito come l'insieme delle matrici che soddisfano le seguenti condizioni:
+\begin{itemize}
+  \item Elementi non negativi: $P_{ij} \geq 0 \quad \forall i,j \in \{1, \dots, n\}$.
+  \item Somma per riga pari a $1$: $\sum_{j=1}^n P_{ij} = 1 \quad \forall i \in \{1, \dots, n\}$.
+  \item Somma per colonna pari a $1$: $\sum_{i=1}^n P_{ij} = 1 \quad \forall j \in \{1, \dots, n\}$.
+\end{itemize}
+
+\subsubsection*{Esempio: il poliedro di Birkhoff $\mathcal{B}_2$ e la sua generalizzazione}
+Per comprendere l'effetto del rilassamento continuo, si consideri il caso $n = 2$ (\colorBox[thesisDark]{Figura \ref{fig:birkhoff}}). Una matrice generica $P \in \mathbb{R}^{2 \times 2}$ possiede inizialmente $n^2 = 4$ variabili libere. Imponendo i vincoli di somma per riga ($a+b=1, c+d=1$) e per colonna ($a+c=1, b+d=1$), di cui uno è linearmente dipendente dagli altri, i gradi di libertà si riducono a $(2-1)^2 = 1$. La matrice è quindi interamente parametrizzata da un unico valore $a \in [0, 1]$:
+\[
+P(a) = \begin{pmatrix} a & 1-a \\ 1-a & a \end{pmatrix}.
+\]
+Geometricamente, $\mathcal{B}_2$ è un segmento monodimensionale immerso in $\mathbb{R}^4$: i due estremi $a=1$ (identità) e $a=0$ (swap) corrispondono alle permutazioni discrete, mentre tutti i punti interni ($0 < a < 1$) rappresentano permutazioni morbide.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.8\textwidth}{!}{%
+    \begin{tikzpicture}[
+      box/.style={draw=thesisSecondary, fill=thesisSecondary!10, rounded corners=6pt, line width=1.2pt},
+      boxAccent/.style={draw=thesisAccent, fill=thesisAccent!15, rounded corners=6pt, line width=1.2pt},
+      arrow/.style={-Stealth, line width=1.2pt, thesisSecondary},
+      title/.style={font=\small\bfseries, text=thesisDark}
+    ]
+      % --- ROW 1: Construction ---
+      % Matrix 1: Generic
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (0, 1.25) {Matrice generica $P \in \mathbb{R}^4$};
+        \draw[box] (-0.8,-0.8) rectangle (0.8,0.8);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (0,-0.8) -- (0,0.8);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-0.8,0) -- (0.8,0);
+        \node[font=\small] at (-0.4, 0.4) {$a$};
+        \node[font=\small] at ( 0.4, 0.4) {$b$};
+        \node[font=\small] at (-0.4,-0.4) {$c$};
+        \node[font=\small] at ( 0.4,-0.4) {$d$};
+      \end{scope}
+
+      % Arrow 1
+      \draw[arrow] (1.4, 0) -- (3.1, 0);
+      \node[font=\scriptsize\bfseries, text=thesisAccent, above=1pt] at (2.25, 0) {+};
+
+      % Matrix 2: Row constraints
+      \begin{scope}[shift={(4.5,0)}]
+        \node[title] at (0, 1.25) {+ vincoli di riga};
+        \draw[box] (-0.8,-0.8) rectangle (0.8,0.8);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (0,-0.8) -- (0,0.8);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-0.8,0) -- (0.8,0);
+        \node[font=\small] at (-0.4, 0.4) {$a$};
+        \node[font=\scriptsize] at ( 0.4, 0.4) {$1-a$};
+        \node[font=\small] at (-0.4,-0.4) {$c$};
+        \node[font=\scriptsize] at ( 0.4,-0.4) {$1-c$};
+      \end{scope}
+
+      % Arrow 2
+      \draw[arrow] (5.9, 0) -- (7.6, 0);
+      \node[font=\scriptsize\bfseries, text=thesisAccent, above=1pt] at (6.75, 0) {+};
+
+      % Matrix 3: Column constraints
+      \begin{scope}[shift={(9.0,0)}]
+        \node[title] at (0, 1.25) {+ vincoli di colonna};
+        \draw[boxAccent] (-0.8,-0.8) rectangle (0.8,0.8);
+        \draw[draw=thesisAccent!40, line width=0.8pt] (0,-0.8) -- (0,0.8);
+        \draw[draw=thesisAccent!40, line width=0.8pt] (-0.8,0) -- (0.8,0);
+        \node[font=\small\bfseries, text=thesisDark] at (-0.4, 0.4) {$a$};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at ( 0.4, 0.4) {$1-a$};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4,-0.4) {$1-a$};
+        \node[font=\small\bfseries, text=thesisDark] at ( 0.4,-0.4) {$a$};
+      \end{scope}
+
+      % --- ROW 2: Parameterization ---
+      \begin{scope}[shift={(0, -3.2)}]
+        \node[font=\small\bfseries, text=thesisDark, align=center] at (4.5, 1.25) {$\mathcal{B}_2$ è parametrizzato da un solo parametro $a \in [0, 1]$:};
+
+        % Left Matrix: a=1
+        \begin{scope}[shift={(1.0,0)}]
+          \node[font=\scriptsize\bfseries, text=thesisAccent] at (0, 0.75) {$a=1$};
+          \draw[boxAccent] (-0.5,-0.5) rectangle (0.5,0.5);
+          \draw[draw=thesisAccent!30, line width=0.6pt] (0,-0.5) -- (0,0.5);
+          \draw[draw=thesisAccent!30, line width=0.6pt] (-0.5,0) -- (0.5,0);
+          \node[font=\small\bfseries, text=thesisDark] at (-0.25, 0.25) {1};
+          \node[font=\small\bfseries, text=thesisDark] at ( 0.25, 0.25) {0};
+          \node[font=\small\bfseries, text=thesisDark] at (-0.25,-0.25) {0};
+          \node[font=\small\bfseries, text=thesisDark] at ( 0.25,-0.25) {1};
+        \end{scope}
+
+        % Left-to-Middle Arrow and Label
+        \draw[arrow] (1.6, 0) -- (3.9, 0) node[midway, above=2pt, font=\scriptsize, text=thesisSecondary, align=center] {$a$ varia\\ continuamente};
+
+        % Middle Matrix: a=0.5
+        \begin{scope}[shift={(4.5,0)}]
+          \node[font=\scriptsize\bfseries, text=thesisSecondary] at (0, 0.75) {$a=0.5$};
+          \draw[box] (-0.5,-0.5) rectangle (0.5,0.5);
+          \draw[draw=thesisSecondary!30, line width=0.6pt] (0,-0.5) -- (0,0.5);
+          \draw[draw=thesisSecondary!30, line width=0.6pt] (-0.5,0) -- (0.5,0);
+          \node[font=\scriptsize, text=thesisSecondary] at (-0.25, 0.25) {.5};
+          \node[font=\scriptsize, text=thesisSecondary] at ( 0.25, 0.25) {.5};
+          \node[font=\scriptsize, text=thesisSecondary] at (-0.25,-0.25) {.5};
+          \node[font=\scriptsize, text=thesisSecondary] at ( 0.25,-0.25) {.5};
+        \end{scope}
+
+        % Middle-to-Right Arrow
+        \draw[Latex-Latex, thick, thesisSecondary] (5.3, 0) -- (7.2, 0);
+
+        % Right Matrix: a=0
+        \begin{scope}[shift={(8.0,0)}]
+          \node[font=\scriptsize\bfseries, text=thesisAccent] at (0, 0.75) {$a=0$};
+          \draw[boxAccent] (-0.5,-0.5) rectangle (0.5,0.5);
+          \draw[draw=thesisAccent!30, line width=0.6pt] (0,-0.5) -- (0,0.5);
+          \draw[draw=thesisAccent!30, line width=0.6pt] (-0.5,0) -- (0.5,0);
+          \node[font=\small\bfseries, text=thesisDark] at (-0.25, 0.25) {0};
+          \node[font=\small\bfseries, text=thesisDark] at ( 0.25, 0.25) {1};
+          \node[font=\small\bfseries, text=thesisDark] at (-0.25,-0.25) {1};
+          \node[font=\small\bfseries, text=thesisDark] at ( 0.25,-0.25) {0};
+        \end{scope}
+      \end{scope}
+    \end{tikzpicture}%
+  }
+  \caption{Costruzione e parametrizzazione del poliedro di Birkhoff $\mathcal{B}_2$. Riga superiore (costruzione): partendo da una matrice generica con $4$ variabili libere ($a,b,c,d$), l'applicazione dei vincoli di riga ($a+b=1 \implies b=1-a$ e $c+d=1 \implies d=1-c$) riduce le variabili libere ad $a$ e $c$; l'applicazione dei vincoli di colonna (colonna 1: $a+c=1 \implies c=1-a$) lascia una sola variabile libera $a \in [0,1]$. Riga inferiore (parametrizzazione): al variare del parametro $a$ si ottiene l'identità (vertice per $a=1$), il centro del poliedro (punto interno per $a=0.5$), e la matrice di swap (vertice per $a=0$).}
+  \label{fig:birkhoff}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.75\textwidth}{!}{%
+    \begin{tikzpicture}[
+      boxAccent/.style={draw=thesisAccent, fill=thesisAccent!15, rounded corners=4pt, line width=1.2pt},
+      title/.style={font=\small\bfseries, text=thesisDark}
+    ]
+      % Define coordinates for the hexagon vertices
+      \coordinate (p1) at (0, 3.2);
+      \coordinate (p3) at (2.8, 1.6);
+      \coordinate (p4) at (2.8, -1.6);
+      \coordinate (p6) at (0, -3.2);
+      \coordinate (p5) at (-2.8, -1.6);
+      \coordinate (p2) at (-2.8, 1.6);
+
+      % Draw the edges of the hexagon (permutohedron) first, so they go behind the matrices
+      \draw[line width=1.5pt, thesisSecondary!60] (p1) -- (p3) -- (p4) -- (p6) -- (p5) -- (p2) -- cycle;
+
+      % --- Vertex 1: pi=(A,B,C) (Top) ---
+      \begin{scope}[shift={(p1)}]
+        \node[title] at (0, 0.95) {$\pi = (A,B,C)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4, 0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0.4) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0, 0) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4,-0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0,-0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4,-0.4) {1};
+      \end{scope}
+
+      % --- Vertex 3: pi=(B,A,C) (Top-Right) ---
+      \begin{scope}[shift={(p3)}]
+        \node[title, anchor=west] at (0.75, 0) {$\pi = (B,A,C)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0, 0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0.4) {0};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4, 0) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4,-0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0,-0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4,-0.4) {1};
+      \end{scope}
+
+      % --- Vertex 4: pi=(B,C,A) (Bottom-Right) ---
+      \begin{scope}[shift={(p4)}]
+        \node[title, anchor=west] at (0.75, 0) {$\pi = (B,C,A)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0, 0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0.4) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4, 0) {1};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4,-0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0,-0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4,-0.4) {0};
+      \end{scope}
+
+      % --- Vertex 6: pi=(C,B,A) (Bottom) ---
+      \begin{scope}[shift={(p6)}]
+        \node[title] at (0, -0.95) {$\pi = (C,B,A)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4, 0.4) {1};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0, 0) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0) {0};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4,-0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0,-0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4,-0.4) {0};
+      \end{scope}
+
+      % --- Vertex 5: pi=(C,A,B) (Bottom-Left) ---
+      \begin{scope}[shift={(p5)}]
+        \node[title, anchor=east] at (-0.75, 0) {$\pi = (C,A,B)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4, 0.4) {1};
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4, 0) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4,-0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0,-0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4,-0.4) {0};
+      \end{scope}
+
+      % --- Vertex 2: pi=(A,C,B) (Top-Left) ---
+      \begin{scope}[shift={(p2)}]
+        \node[title, anchor=east] at (-0.75, 0) {$\pi = (A,C,B)$};
+        \draw[boxAccent] (-0.6,-0.6) rectangle (0.6,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.2,-0.6) -- (-0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (0.2,-0.6) -- (0.2,0.6);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,-0.2) -- (0.6,-0.2);
+        \draw[draw=thesisAccent!30, line width=0.5pt] (-0.6,0.2) -- (0.6,0.2);
+        \node[font=\scriptsize\bfseries, text=thesisDark] at (-0.4, 0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0.4) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4, 0.4) {0};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4, 0) {0}; \node[font=\scriptsize, text=thesisSecondary!60] at (0, 0) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0.4, 0) {1};
+        \node[font=\scriptsize, text=thesisSecondary!60] at (-0.4,-0.4) {0}; \node[font=\scriptsize\bfseries, text=thesisDark] at (0,-0.4) {1}; \node[font=\scriptsize, text=thesisSecondary!60] at (0.4,-0.4) {0};
+      \end{scope}
+    \end{tikzpicture}%
+  }
+  \caption{I sei vertici del poliedro di Birkhoff $\mathcal{B}_3$ rappresentati come matrici di permutazione $3 \times 3$ disposti a esagono. Ogni vertice corrisponde a una permutazione discreta di tre elementi $A$, $B$, e $C$, che rappresentano un ordinamento topologico latente.}
+  \label{fig:birkhoff3}
+\end{figure}
+
+In \colorBox[thesisDark]{Figura \ref{fig:birkhoff3}} si può vedere un'applicazione del teorema di Birkhoff per $n = 3$ da cui esistono $3! = 6$ permutazioni. I $6$ vertici di $\mathcal{B}_3$ corrispondono alle $6$ matrici di permutazione $3 \times 3$ (dove $P_{ij} = 1$ significa che il nodo $i$ va in posizione $j$).
+
+\noindent
+Più in generale, per una dimensione arbitraria $n$:
+\begin{itemize}
+  \item $\mathcal{B}_n$ è un poliedro convesso di dimensione $(n-1)^2$ immerso nello spazio $\mathbb{R}^{n \times n}$.
+  \item I vertici di $\mathcal{B}_n$ (i suoi punti estremali) coincidono esattamente con le $n!$ matrici di permutazione discrete (Teorema di Birkhoff-von Neumann).
+  \item L'interno di $\mathcal{B}_n$ costituisce il continuo delle permutazioni morbide, formate da combinazioni convesse di tali vertici discreti.
+\end{itemize}
+
+\subsection{Definizione dell'Operatore di Sinkhorn}\label{subsec:ottimizzazione-sinkhorn-definizione}
+Per una matrice $X \in R^{n \times n}$, si definiscono l'operatore di normalizzazione delle righe $T_r$  e l'operatore di normalizzazione delle colonne $T_c$ come:
+\begin{equation}\label{eq:sinkhorn-operators}
+  T_r(X)_{ij} = \frac{X_{ij}}{\sum_{j\prime}}, 
+  \quad
+  T_c(X)_{ij} = \frac{X_{ij}}{\sum_{i\prime}}.
+\end{equation}
+\myequation{Operatore di Normalizzazione delle Righe e delle Colonne}
+dove $T_r(X)_{ij}$ è l'elemento nella riga $i$ e colonna $j$ della matrice risultante dall'applicazione di $T_r$ a $X$, e analogamente per $T_c(X)_{ij}$. Questi operatori prendono una matrice con elementi non negativi e la trasformano in una matrice dove ogni riga (per $T_r$) o ogni colonna (per $T_c$) somma a 1.
+
+Da questo, come spiegato in \colorBox[thesisAccent]{\cite{mena2018sinkhorn} \citeauthor{mena2018sinkhorn}}, si definisce l'operatore di Sinkhorn $S^L$ come l'applicazione iterativa di $T_r$ e $T_c$:
+\begin{equation}\label{eq:sinkhorn-operator}
+\begin{aligned}
+  S^0(X) &= \exp(X), \\
+  S^L(X) &= T_c(T_r(S^{L-1}(X))) \quad L > 0, \\
+  S(X) &= \lim_{l \to \infty} S^L(X)
+\end{aligned}
+\end{equation}
+\myequation{Operatore di Sinkhorn}
+\noindent
+dove l'esponenziale è applicato componente per componente. La convergenza a una matrice doppiamente stocastica è garantita per ogni $X$ con coefficienti reali, e il limite $S(X)$ è una matrice doppiamente stocastica che approssima una matrice di permutazione discreta. In pratica, si sceglie un numero finito di iterazioni $L$ per ottenere un'approssimazione differenziabile.
+
+\subsection{Operatore di Matching e Teorema di Caratterizzazione}\label{subsec:ottimizzazione-sinkhorn-matching}
+L'\emph{operatore di matching} $M(X)$ è la matrice di permutazione che massimizza il prodotto interno di Frobenius con $X$:
+\begin{equation}\label{eq:matching-operator}
+  M(X) = \argmax_{P \in \mathcal{P}_n} \langle P, X \rangle_F
+\end{equation}
+\myequation{Operatore di Matching}
+\noindent
+dove $\mathcal{P}_n$ è l'insieme di tutte le matrici di permutazione $n \times n$, e $\langle P, X \rangle_F$ è il prodotto interno di Frobenius, definito come $\sum_{i,j} P_{ij} X_{ij}$. Questo problema è risolvibile in tempo polinomiale mediante l'uso dell'algoritmo ungherese, proposto nell'articolo \colorBox[thesisAccent]{\cite{kuhn1955hungarian} \citeauthor{kuhn1955hungarian}} e ottimizzato in \colorBox[thesisAccent]{\cite{munkres1957algorithms} \citeauthor{munkres1957algorithms}}.
+
+\paragraph{Esempio.}
+Si consideri la matrice di score
+\[
+X = \begin{pmatrix} 2 & 0 & -1 \\ -1 & 1 & 2 \\ 0 & 2 & 1 \end{pmatrix},
+\]
+dove la riga $i$ e la colonna $j$ indicano rispettivamente il nodo $i \in \{A,B,C\}$ e la posizione $j \in \{1,2,3\}$. Il prodotto interno di Frobenius $\langle P, X \rangle_F$ per l'assegnamento $A \to \mathrm{pos}_1$, $B \to \mathrm{pos}_3$, $C \to \mathrm{pos}_2$ vale
+\[
+X_{A,1} + X_{B,3} + X_{C,2} = 2 + 2 + 2 = 6.
+\]
+Confrontando con l'assegnamento alternativo $A \to \mathrm{pos}_2$, $B \to \mathrm{pos}_1$, $C \to \mathrm{pos}_3$, si ottiene
+\[
+X_{A,2} + X_{B,1} + X_{C,3} = 0 + (-1) + 1 = 0,
+\]
+valore sensibilmente inferiore. Si può verificare per esaustione che nessun altro assegnamento supera il valore $6$, per cui $M(X)$ corrisponde alla permutazione $(A \to 1,\, B \to 3,\, C \to 2)$.
+
+La connessione tra l'operatore di Sinkhorn e l'operatore di matching è chiarita dal seguente risultato, enunciato come Teorema 1 nell'articolo \colorBox[thesisAccent]{\cite{mena2018sinkhorn} \citeauthor{mena2018sinkhorn}}:
+
+\begin{theorem}[Sinkhorn come softmax per permutazioni]\label{thm:sinkhorn}
+Per ogni $X \in \mathbb{R}^{n \times n}$ e ogni temperatura $\tau > 0$,
+\begin{equation}\label{eq:sinkhorn-variazionale}
+\mathcal{S}(X / \tau) = \arg\max_{P \in \mathcal{B}_n} \left[ \langle P,\, X \rangle_F + \tau\, h(P) \right],
+\end{equation}
+\myequation{Sinkhorn come softmax per permutazioni}
+dove $h(P) = -\sum_{ij} P_{ij} \log P_{ij}$ è l'entropia di Shannon applicata alla matrice $P$.
+\end{theorem}
+
+\begin{corollary}\label{cor:sinkhorn-matching}
+$M(X) = \lim_{\tau \to 0^+} \mathcal{S}(X / \tau)$ quasi certamente.
+\end{corollary}
+
+\paragraph{Analogia con la softmax a temperatura.}
+Il \colorBox[thesisDark]{Teorema~\ref{thm:sinkhorn}} stabilisce un'analogia precisa con la funzione softmax a temperatura per distribuzioni su insiemi finiti. Ricordando che
+\[
+\mathrm{softmax}_\tau(x) = \arg\max_{p \in \Delta} \bigl[ \langle p,\, x \rangle + \tau\, H(p) \bigr],
+\]
+    dove $\Delta$ è il simplesso delle probabilità e $H(p) = -\sum_i p_i \log p_i$ è l'entropia, si vede che $\mathcal{S}(X/\tau)$ è l'analogo matriciale di $\mathrm{softmax}_\tau(x)$: massimizza l'adattamento lineare a $X$ con una regolarizzazione entropica, e converge a un vertice del poliedro (ossia a una permutazione discreta) al tendere di $\tau$ a zero.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.85\textwidth}{!}{%
+    \begin{tikzpicture}[
+      box/.style={draw=thesisSecondary, fill=thesisSecondary!5, rounded corners=4pt, line width=1.2pt},
+      boxAccent/.style={draw=thesisAccent, fill=thesisAccent!15, rounded corners=4pt, line width=1.2pt},
+      arrow/.style={-Stealth, line width=1.2pt, thesisSecondary},
+      title/.style={font=\small\bfseries, text=thesisDark},
+      labelStyle/.style={font=\scriptsize\bfseries, text=thesisSecondary},
+      valStyle/.style={font=\scriptsize\bfseries, text=thesisPrimary},
+      valAccent/.style={font=\scriptsize\bfseries, text=thesisDark}
+    ]
+      % ==========================================
+      % MATRIX 1: INPUT SCORE X
+      % ==========================================
+      \begin{scope}[shift={(0,0)}]
+        \node[title] at (0, 1.8) {Score $X$};
+        
+        % Outer box
+        \draw[box] (-1.05, -1.05) rectangle (1.05, 1.05);
+        % Inner grid lines
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-0.35, -1.05) -- (-0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (0.35, -1.05) -- (0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, -0.35) -- (1.05, -0.35);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, 0.35) -- (1.05, 0.35);
+        
+        % Row labels
+        \node[labelStyle, anchor=east] at (-1.25,  0.7) {$A$};
+        \node[labelStyle, anchor=east] at (-1.25,  0)   {$B$};
+        \node[labelStyle, anchor=east] at (-1.25, -0.7) {$C$};
+        
+        % Column labels
+        \node[labelStyle, anchor=south] at (-0.7, 1.15) {$1$};
+        \node[labelStyle, anchor=south] at ( 0,   1.15) {$2$};
+        \node[labelStyle, anchor=south] at ( 0.7, 1.15) {$3$};
+        
+        % Cell values
+        \node[valStyle] at (-0.7,  0.7) {$2$};  \node[valStyle] at ( 0,  0.7) {$0$};  \node[valStyle] at ( 0.7,  0.7) {$-1$};
+        \node[valStyle] at (-0.7,  0)   {$-1$}; \node[valStyle] at ( 0,  0)   {$1$};  \node[valStyle] at ( 0.7,  0)   {$2$};
+        \node[valStyle] at (-0.7, -0.7) {$0$};  \node[valStyle] at ( 0, -0.7) {$2$};  \node[valStyle] at ( 0.7, -0.7) {$1$};
+      \end{scope}
+      
+      % ==========================================
+      % BRANCHING ARROWS
+      % ==========================================
+      \draw[arrow] (1.4, 0.4) -- (4.8, 2.2) node[midway, above=4pt, font=\scriptsize\bfseries, text=thesisAccent] {$\tau = 10$};
+      \draw[arrow] (1.4, -0.4) -- (4.8, -2.2) node[midway, below=4pt, font=\scriptsize\bfseries, text=thesisAccent] {$\tau = 0.1$};
+      
+      % ==========================================
+      % MATRIX 2: HIGH TEMPERATURE (UNIFORM)
+      % ==========================================
+      \begin{scope}[shift={(6.5, 2.2)}]
+        \node[title] at (0, 1.8) {$\mathcal{S}(X/10)$ (Uniforme)};
+        
+        % Grid with uniform fill
+        \draw[box, fill=thesisSecondary!15] (-1.05, -1.05) rectangle (1.05, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-0.35, -1.05) -- (-0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (0.35, -1.05) -- (0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, -0.35) -- (1.05, -0.35);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, 0.35) -- (1.05, 0.35);
+        
+        % Row labels
+        \node[labelStyle, anchor=east] at (-1.25,  0.7) {$A$};
+        \node[labelStyle, anchor=east] at (-1.25,  0)   {$B$};
+        \node[labelStyle, anchor=east] at (-1.25, -0.7) {$C$};
+        
+        % Column labels
+        \node[labelStyle, anchor=south] at (-0.7, 1.15) {$1$};
+        \node[labelStyle, anchor=south] at ( 0,   1.15) {$2$};
+        \node[labelStyle, anchor=south] at ( 0.7, 1.15) {$3$};
+        
+        % Cell values
+        \node[valStyle] at (-0.7,  0.7) {$0.33$}; \node[valStyle] at ( 0,  0.7) {$0.33$}; \node[valStyle] at ( 0.7,  0.7) {$0.33$};
+        \node[valStyle] at (-0.7,  0)   {$0.33$}; \node[valStyle] at ( 0,  0)   {$0.33$}; \node[valStyle] at ( 0.7,  0)   {$0.33$};
+        \node[valStyle] at (-0.7, -0.7) {$0.33$}; \node[valStyle] at ( 0, -0.7) {$0.33$}; \node[valStyle] at ( 0.7, -0.7) {$0.33$};
+      \end{scope}
+      
+      % ==========================================
+      % MATRIX 3: LOW TEMPERATURE (QUASI-DISCRETE)
+      % ==========================================
+      \begin{scope}[shift={(6.5, -2.2)}]
+        \node[title] at (0, 1.8) {$\mathcal{S}(X/0.1)$ (Quasi-discreta)};
+        
+        % Outer box
+        \draw[box] (-1.05, -1.05) rectangle (1.05, 1.05);
+        
+        % Shaded cells for matching (A->1, B->3, C->2)
+        \fill[thesisAccent!20, rounded corners=2pt] (-1.01, 0.39) rectangle (-0.39, 1.01);
+        \fill[thesisAccent!20, rounded corners=2pt] (0.39, -0.31) rectangle (1.01, 0.31);
+        \fill[thesisAccent!20, rounded corners=2pt] (-0.31, -1.01) rectangle (0.31, -0.39);
+        
+        % Grid lines over the fills
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-0.35, -1.05) -- (-0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (0.35, -1.05) -- (0.35, 1.05);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, -0.35) -- (1.05, -0.35);
+        \draw[draw=thesisSecondary!30, line width=0.8pt] (-1.05, 0.35) -- (1.05, 0.35);
+        
+        % Row labels
+        \node[labelStyle, anchor=east] at (-1.25,  0.7) {$A$};
+        \node[labelStyle, anchor=east] at (-1.25,  0)   {$B$};
+        \node[labelStyle, anchor=east] at (-1.25, -0.7) {$C$};
+        
+        % Column labels
+        \node[labelStyle, anchor=south] at (-0.7, 1.15) {$1$};
+        \node[labelStyle, anchor=south] at ( 0,   1.15) {$2$};
+        \node[labelStyle, anchor=south] at ( 0.7, 1.15) {$3$};
+        
+        % Cell values (approximate matching)
+        \node[valAccent] at (-0.7,  0.7) {$0.95$}; \node[valStyle] at ( 0,  0.7) {$0.03$}; \node[valStyle] at ( 0.7,  0.7) {$0.02$};
+        \node[valStyle] at (-0.7,  0)   {$0.02$}; \node[valStyle] at ( 0,  0)   {$0.03$}; \node[valAccent] at ( 0.7,  0)   {$0.95$};
+        \node[valStyle] at (-0.7, -0.7) {$0.03$}; \node[valAccent] at ( 0, -0.7) {$0.94$}; \node[valStyle] at ( 0.7, -0.7) {$0.03$};
+      \end{scope}
+    \end{tikzpicture}%
+  }
+  \caption{Effetto della temperatura $\tau$ sull'operatore di Sinkhorn. A partire dalla medesima matrice di score $X$ (a sinistra), una temperatura elevata ($\tau = 10$) appiattisce le propensioni rendendo le probabilità di assegnamento quasi uniformi ($\approx 0.33$), mentre una temperatura bassa ($\tau = 0.1$) amplifica le differenze, facendo convergere il risultato a una matrice quasi-discreta in prossimità del vertice ottimo $M(X)$ ($A \to 1$, $B \to 3$, $C \to 2$).}
+  \label{fig:effetto-temperatura}
+\end{figure}
+
+\paragraph{Esempio: effetto della temperatura.}
+Si riprenda la matrice $X$ dell'esempio precedente e si osservi in \colorBox[thesisDark]{Figura \ref{fig:effetto-temperatura}} come $\mathcal{S}(X/\tau)$ cambia al variare di $\tau$.
+\begin{itemize}
+  \item Con $\tau = 10$ (temperatura alta), le entrate di $X/\tau$ sono dell'ordine di $0.2$, $0.0$, $-0.1$: le differenze tra posizioni sono quasi impercettibili. L'operatore di Sinkhorn produce una matrice quasi uniforme, con tutte le entrate prossime a $1/3 \approx 0.33$, perché il termine entropico $\tau\,h(P)$ domina sul termine di adattamento $\langle P, X \rangle_F$.
+  \item Con $\tau = 0.1$ (temperatura bassa), le entrate di $X/\tau$ assumono valori come $20$, $0$, $-10$: le differenze sono molto accentuate. L'operatore di Sinkhorn produce una matrice quasi binaria, con entrate prossime a $0$ e $1$, che approssima la matrice di permutazione $M(X)$ corrispondente all'assegnamento ottimo $(A \to 1, B \to 3, C \to 2)$.
+\end{itemize}
+In generale, $\tau$ regola il bilanciamento tra morbidezza e sharpness della soluzione: al diminuire di $\tau$, $\mathcal{S}(X/\tau)$ converge al vertice del poliedro di Birkhoff corrispondente a $M(X)$.
+
+\section{La Distribuzione Gumbel-Sinkhorn}\label{sec:ottimizzazione-gumbel-sinkhorn}
+Per \textbf{integrare} l'operatore di Sinkhorn in una pipeline di \emph{Machine Learning} è necessario poter campionare permutazioni in modo \textbf{differenziabile} rispetto ai parametri del modello. A questo scopo si ricorre al \emph{Gumbel trick}, discusso in \colorBox[thesisAccent]{\cite{jang2017categorical} \citeauthor{jang2017categorical}}, una tecnica per \textbf{campionare} da distribuzioni discrete mediante l'aggiunta di rumore Gumbel a variabili continue e l'applicazione di un operatore di massimizzazione (come argmax o softmax). Applicando questo principio all'operatore di matching $M(X)$, si ottiene la \emph{distribuzione Gumbel-Sinkhorn}.
+
+\subsection{Il Gumbel Trick}\label{subsec:ottimizzazione-gumbel-trick}
+\begin{definition}[Distribuzione di Gumbel Standard]\label{def:gumbel-standard}
+Una variabile aleatoria reale $G$ si dice distribuita secondo una legge di \emph{Gumbel standard}, $G \sim \mathrm{Gumbel}(0,1)$, se la sua funzione di ripartizione $F_G(g)$ è definita come:
+\[
+    F_G(g) = \exp(-e^{-g}).
+\]
+\end{definition}
+Il rumore di Gumbel consente di definire una distribuzione sul gruppo delle permutazioni.
+\begin{definition}[Distribuzione Gumbel-Matching]\label{def:gumbel-matching}
+Data una matrice di log-score $X \in \mathbb{R}^{n \times n}$ e una matrice di rumore aleatorio $G \in \mathbb{R}^{n \times n}$ con componenti i.i.d. $G_{ij} \sim \mathrm{Gumbel}(0, 1)$, si definisce la distribuzione \emph{Gumbel-Matching} $\mathrm{G.M.}(X)$ come la distribuzione della matrice di permutazione aleatoria $P$ ottenuta risolvendo il problema di assegnamento lineare:
+\[
+    P \sim \mathrm{G.M.}(X) \iff P = M(X + G),
+\]
+\end{definition}
+\noindent
+dove $M(\cdot)$ è l'operatore di matching discreto introdotto in \colorBox[thesisDark]{Equazione \ref{eq:matching-operator}}. I campioni di $\mathrm{G.M.}(X)$ sono matrici di permutazione discrete, ottenute risolvendo un problema di assegnamento con score perturbati dal rumore di Gumbel.
+
+\subsection{La Distribuzione Gumbel-Sinkhorn}\label{subsec:ottimizzazione-gumbel-sinkhorn-dist}
+Poiché l'operatore di matching $M$ è una funzione costante a tratti, esso presenta gradienti nulli quasi ovunque, rendendo impossibile l'ottimizzazione tramite \emph{backpropagation}. L'idea proposta in \colorBox[thesisAccent]{\cite{mena2018sinkhorn} \citeauthor{mena2018sinkhorn}} consiste nel sostituire l'operatore discreto $M$ con una sua approssimazione continua e differenziabile, l'operatore di Sinkhorn $\mathcal{S}$, ottenendo campioni continui all'interno del poliedro di Birkhoff $\mathcal{B}_n$ anziché permutazioni discrete:
+\begin{definition}[Distribuzione Gumbel-Sinkhorn]\label{def:gumbel-sinkhorn}
+\[
+    P \sim \mathrm{G.S.}(X, \tau) \iff P = \mathcal{S}\left(\frac{X + G}{\tau}\right), \quad G_{ij} \overset{\text{i.i.d.}}{\sim} \mathrm{Gumbel}(0, 1),
+\]
+\end{definition}
+\noindent
+dove $\tau > 0$ è un parametro di temperatura. I campioni $P \sim \mathrm{G.S.}(X, \tau)$ sono matrici doppiamente stocastiche in $\mathcal{B}_n$. Per il \colorBox[thesisDark]{Corollario \ref{cor:sinkhorn-matching}}, al tendere di $\tau \to 0^+$ i campioni convergono quasi certamente a campioni di $\mathrm{G.M.}(X)$, ossia a permutazioni discrete.
+
+\paragraph{Esempio.}
+Si supponga che la matrice di score $X$ per tre nodi $A$, $B$, $C$ produca, dopo l'aggiunta di due realizzazioni indipendenti del rumore $G$, i seguenti due campioni di matrici posizionali morbide:
+\[
+P^{(1)} = \begin{pmatrix} 0.95 & 0.03 & 0.02 \\ 0.03 & 0.05 & 0.92 \\ 0.02 & 0.92 & 0.06 \end{pmatrix}, \qquad
+P^{(2)} = \begin{pmatrix} 0.90 & 0.07 & 0.03 \\ 0.05 & 0.03 & 0.92 \\ 0.05 & 0.90 & 0.05 \end{pmatrix}.
+\]
+In $P^{(1)}$, il nodo $A$ è assegnato con alta probabilità alla posizione~1 ($0.95$), $B$ alla posizione~3 ($0.92$), e $C$ alla posizione~2 ($0.92$): l'ordinamento latente preponderante è $A \prec C \prec B$. In $P^{(2)}$ l'assegnamento è analogo ma meno netto ($A$ in posizione~1 con probabilità $0.90$). La differenza tra i due campioni è dovuta esclusivamente alla realizzazione del rumore $G$: a parità di score $X$, due realizzazioni diverse del rumore producono due ordinamenti latenti leggermente distinti, esplorando la regione del poliedro di Birkhoff intorno alla permutazione ottima.
+
+\paragraph{Differenziabilità rispetto ai parametri.}
+La proprietà fondamentale della distribuzione Gumbel-Sinkhorn è che ogni campione $P \sim \mathrm{G.S.}(X, \tau)$ è \emph{differenziabile} rispetto alla matrice di log-score $X$. Il rumore $G$ non dipende da $X$ ed è fissato al momento del campionamento (\emph{reparameterization trick}): la catena di operazioni
+\[
+X \;\xrightarrow{\;+G\;}\; X + G \;\xrightarrow{\;/\tau\;}\; \frac{X+G}{\tau} \;\xrightarrow{\;\exp\;}\; \exp\!\!\left(\frac{X+G}{\tau}\right) \;\xrightarrow{\;\mathcal{S}\;}\; P
+\]
+è differenziabile rispetto a $X$ per qualsiasi $G$ fissato, poiché ogni passo - addizione, divisione per $\tau$, esponenziale, normalizzazione iterata di righe e colonne - è differenziabile.
+
+\section{Surrogate Likelihood Differenziabile}\label{sec:ottimizzazione-surrogate-likelihood}
+\begin{definition}[Surrogate Likelihood]\label{def:surrogate-likelihood}
+Una \emph{surrogate likelihood} è un'approssimazione continua e differenziabile di una funzione di likelihood discreta, non differenziabile o computazionalmente intrattabile.
+\end{definition}
+Nel nostro caso, la formulazione classica della likelihood per un singolo campione $x \in \mathbb{R}^n$ nel modello generativo Event-Based Model proposto da \colorBox[thesisAccent]{\cite{fonteijn2012event} \citeauthor{fonteijn2012event}} si ricava definendo innanzitutto la probabilità condizionata dei dati dato l'ordinamento $\pi$ e lo stadio $k$:
+\[
+p(x \mid \pi, k) = \prod_{i:\, \pi_i \le k} f_i(x_i) \prod_{i:\, \pi_i > k} g_i(x_i)
+\]
+dove $f_i$ e $g_i$ sono le densità per l'evento $i$ rispettivamente avvenuto o meno. Marginalizzando rispetto allo stadio latente $k$ sotto un'ipotesi di prior uniforme $p(k) = \frac{1}{n+1}$, si ottiene:
+\[
+p(x \mid \pi) = \sum_{k=0}^n p(k) p(x \mid \pi, k) = \frac{1}{n+1} \sum_{k=0}^n \left( \prod_{i:\, \pi_i \le k} f_i(x_i) \prod_{i:\, \pi_i > k} g_i(x_i) \right)
+\]
+Infine, marginalizzando rispetto all'ordinamento latente $\pi \in \mathcal{P}_n$, si giunge alla likelihood marginale esatta del modello:
+\[
+p(x) = \sum_{\pi \in \mathcal{P}_n} p(\pi) p(x \mid \pi) = \sum_{\pi \in \mathcal{P}_n} p(\pi) \left[ \frac{1}{n+1} \sum_{k=0}^n \left( \prod_{i:\, \pi_i \le k} f_i(x_i) \prod_{i:\, \pi_i > k} g_i(x_i) \right) \right]
+\]
+dove la somma spazia sull'insieme discreto $\mathcal{P}_n$ di tutte le $n!$ permutazioni degli eventi, rendendo impossibile sia il calcolo esatto che l'ottimizzazione tramite discesa del gradiente a causa della natura non differenziabile degli indicatori discreti $\mathbf{1}\{\pi_i \le k\}$.
+
+Per superare tale limite, si introduce la surrogate likelihood $\tilde{P}(x \mid S)$. Grazie alla distribuzione Gumbel-Sinkhorn, la sommatoria discreta su $\mathcal{P}_n$ viene approssimata tramite una media Monte Carlo su campioni continui $P^{(s)} \sim \mathrm{G.S.}(S, \tau)$ (matrici doppiamente stocastiche). Contemporaneamente, l'indicatore discreto della sequenza temporale $\mathbf{1}\{\pi_i \le k\}$ viene rilassato nel prefisso morbido differenziabile $\hat{x}_i^{(s,k)} = (P^{(s)} v_k)_i$. Questa formulazione smooth consente di calcolare ed estrapolare gradienti non nulli rispetto alla matrice dei parametri $S$, rendendo il problema ottimizzabile tramite discesa del gradiente standard.
+
+\subsection{Parametri Continui}\label{subsec:ottimizzazione-surrogate-likelihood-parametri}
+Si introduce una matrice di \emph{score} $S \in \mathbb{R}^{n \times n}$, i cui coefficienti $S_{ij}$ codificano la propensione del nodo $i$ a precedere il nodo $j$ in un ordinamento latente. Non si impone alcun vincolo di aciclicità su $S$: la struttura del DAG \textbf{emergerà} implicitamente dall'ottimizzazione, poiché il modello generativo favorirà configurazioni in cui i nodi tendono a occupare posizioni coerenti con un ordine parziale aciclico.
+
+\subsection{Permutazioni Morbide e Prefisso Morbido}\label{subsec:ottimizzazione-surrogate-likelihood-permutazioni-morbide}
+Fissata la matrice di score $S$, si campionano $N$ permutazioni morbide:
+\[
+P^{(1)}, \dots, P^{(N)} \overset{\text{i.i.d.}}{\sim} \mathrm{G.S.}(S, \tau),
+\]
+Per costruire l'analogo continuo $\text{prefix}(\pi, k)$, dall'\colorBox[thesisDark]{Equazione \ref{eq:probabilita_condizionata}} di un ordinamento discreto si introduce un vettore "gradino" $v_k \in \{0, 1\}^n$ con i primi $k$ componenti uguali a $1$ e i restanti uguali a $0$:
+\[
+(v_k)_\ell = \mathbf{1}\{\ell \le k\}, \quad \ell = 1, \dots, n.
+\]
+Il \emph{prefisso morbido} per il campione $i$ allo stadio $k$ è:
+\begin{equation}\label{eq:prefisso-morbido}
+  \hat{x}^{(i, k)} = P^{(i)} v_k \in [0, 1]^n,
+\end{equation}
+\myequation{Prefisso Morbido}
+\noindent
+dove $\hat{x}^{(i, k)}_j$ rappresenta la propensione del nodo $j$ ad essere incluso nel prefisso degli eventi avvenuti al tempo $k$ secondo la permutazione morbida $P^{(i)}$. La $j$-esima componente vale:
+\[
+\hat{x}_j^{(i, k)} = \sum_{\ell=1}^k P^{(i)}_{j\ell},
+\]
+ossia la somma delle probabilità che il nodo $j$ occupi una posizione tra $1$ e $k$ nella permutazione morbida $P^{(i)}$. Al tendere di $\tau \to 0^+$, $P^{(i)}$ converge a una matrice di permutazione discreta, e $\hat{x}^{(i, k)}$ converge al vettore binario $\text{prefix}(\pi, k)$ corrispondente alla permutazione discreta $\pi$ associata a $P^{(i)}$.
+
+\paragraph{Esempio.}
+Si consideri il campione $P^{(1)}$ dell'esempio precedente e il vettore gradino $v_2 = (1, 1, 0)^\top$, che seleziona le prime due posizioni. Il prefisso morbido $\hat{x}^{(1,2)} = P^{(1)} v_2$ ha componenti
+\begin{align*}
+\hat{x}_A &= P^{(1)}_{A,1} + P^{(1)}_{A,2} = 0.95 + 0.03 = 0.98, \\
+\hat{x}_B &= P^{(1)}_{B,1} + P^{(1)}_{B,2} = 0.03 + 0.05 = 0.08, \\
+\hat{x}_C &= P^{(1)}_{C,1} + P^{(1)}_{C,2} = 0.02 + 0.92 = 0.94.
+\end{align*}
+Quindi $\hat{x} \approx (0.98,\, 0.08,\, 0.94)^\top$, che approssima bene la maschera binaria $(1, 0, 1)^\top$: i nodi $A$ e $C$ risultano attivi (alta probabilità di occupare una delle prime due posizioni), mentre $B$ risulta inattivo.
+
+\subsection{Funzione di Costo di Matching}\label{subsec:ottimizzazione-surrogate-likelihood-matching-cost}
+Per confrontare un'osservazione reale $x \in X_{\text{obs}}$ con il prefisso morbido $\hat{x}^{(i, k)}$, si utilizza la \emph{binary cross-entropy} (BCE):
+\begin{equation}\label{eq:bce}
+\text{BCE}(x, \hat{x}^{(i, k)}) = - \sum_{j=1}^n \left[ x_j \log \hat{x}_j^{(i, k)} + (1 - x_j) \log (1 - \hat{x}_j^{(i, k)}) \right]
+\end{equation}
+\myequation{Binary Cross-Entropy}
+
+Valori bassi di $\text{BCE}$ indicano che il prefisso morbido \textbf{approssima} bene l'osservazione: i nodi attivi in $x$ tendono a occupare posizioni precoci nell'ordinamento, mentre i nodi inattivi tendono a occupare posizioni tardive.
+
+\subsection{Surrogate Log-Likelihood}\label{subsec:ottimizzazione-surrogate-likelihood-formula}
+La probabilità approssimata di osservare $x$ sotto i parametri $S$ si ottiene marginalizzando su stadi $k \in \{0, \dots, n\}$ e campioni $P^{(i)}$, interpretando la cross-entropy negativo come il logaritmo del peso non normalizzato:
+\begin{equation}\label{eq:surrogate-likelihood}
+  \log \tilde{P}(x \mid S) = \log \sum_{k=0}^n \sum_{i=1}^N \exp\left( - \text{BCE}(x, \hat{x}^{\left(i, k)\right)} - \log N - \log (n+1) \right)
+\end{equation}
+\myequation{Surrogate Log-Likelihood}
+\noindent
+dove i termini $-\log N$ e $- \log (n+1)$ù normalizzano rispettivamente per il numero di campioni e per il numero di stadi. 
+
+La funzione obiettivo del problema di ottimizzazione continuo è la \emph{surrogate log-likelihood} dell'intero dataset:
+\begin{equation}\label{eq:surrogate-log-likelihood-dataset}
+  J(S) = \sum_{x \in X_{\text{obs}}} \log \tilde{P}(x \mid S)
+\end{equation}
+\myequation{Surrogate Log-Likelihood del Dataset}
+La matrice di score $S$ viene aggiornata iterativamente tramite gradent descent sulla funzione obiettivo negativa $-J(S)$.
+
+\subsection{Catena del Gradiente}\label{subsec:ottimizzazione-surrogate-likelihood-gradient}
+La \emph{differenziabilità} dell'equazione \colorBox[thesisDark]{\ref{eq:surrogate-log-likelihood-dataset}} $J(S)$ rispetto a $S$ segue dalla composizione di operazioni differenziabili lungo la seguente catena:
+\begin{equation}\label{eq:gradient-chain}
+  S \overset{+G}{\longrightarrow} 
+  S + G \overset{/ \tau}{\longrightarrow} 
+  \frac{S + G}{\tau} \overset{\mathcal{S}}{\longrightarrow} 
+  P \overset{\cdot v_k}{\longrightarrow} 
+  \hat{x} \overset{\text{BCE}}{\longrightarrow}
+  E \overset{\text{lse}}{\longrightarrow}
+  \log \tilde{P}
+\end{equation}
+\myequation{Catena del Gradiente}
+dove $E$ è il vettore dei costi di matching $\text{BCE}(x, \hat{x}^{(i, k)})$ per tutti i campioni $i$ e stadi $k$, e $\text{lse}$ è la funzione log-sum-exp che aggrega i costi in una surrogate log-likelihood. 
+
+Il rumore $G$ è indipendente da $S$ ed è fissato al momento del campionamento: grazie a ciò, il gradiente di $\log \tilde{P}$ rispetto a $S$ può essere calcolato per backpropagation attraverso l'intera catena, consentendo l'ottimizzazione dei parametri $S$ tramite gradient descent.
+
+Una figura riassuntiva del forward e della backpropagation lungo la catena del gradiente del modello può essere vista nella \colorBox[thesisDark]{Figura \ref{fig:catena_gradiente_dettaglio}}.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{1\textwidth}{!}{%
+    \begin{tikzpicture}[
+      boxstyle/.style={draw=thesisSecondary, fill=thesisLight, rounded corners=6pt, line width=1.0pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxstyleAccent/.style={draw=thesisAccent, fill=thesisAccent!8, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxBlue/.style={draw=thesisBlue, fill=thesisBlueLight, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxYellow/.style={draw=thesisYellow, fill=thesisYellowLight, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxGreen/.style={draw=thesisGreen, fill=thesisGreenLight, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxTan/.style={draw=thesisTan, fill=thesisTanLight, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxAccentStep/.style={draw=thesisAccent, fill=thesisAccent!15, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      boxDark/.style={draw=thesisDark, fill=thesisDark!12, rounded corners=6pt, line width=1.2pt, minimum width=9.8cm, minimum height=2.4cm, align=left, text width=9.4cm, font=\small},
+      arrow/.style={-stealth, thick, thesisPrimary, shorten >=5pt, shorten <=5pt},
+      backArrow/.style={-stealth, dashed, thick, thesisAccent, shorten >=5pt, shorten <=5pt},
+      labelstyle/.style={font=\small\bfseries, text=thesisDark},
+      title/.style={font=\bfseries\small, text=thesisDark}
+    ]
+
+      % 1. BLOCK 1 (Blue)
+      \node[boxBlue] (B1) at (-2.5, 18.0) {
+        \textbf{1. Perturbazione Gumbel (Gumbel Trick)}\\
+        \textbf{Forward:} $X = S + G \quad$ (Rumore Gumbel $G_{ij} \sim \mathrm{Gumbel}(0,1)$)\\
+        \textbf{Backward:} $\frac{\partial X_{ij}}{\partial S_{ij}} = 1 \implies \nabla_S J = \nabla_X J$
+      };
+
+      % Sketch 1
+      \begin{scope}[shift={(3.4, 17.6)}]
+        \draw[draw=thesisBlue!60, thick] (0,0) rectangle (0.6,0.6);
+        \draw[draw=thesisBlue!60, step=0.2cm, thick] (0,0) grid (0.6,0.6);
+        \node[below, font=\scriptsize] at (0.3, 0) {$S$};
+        \node at (0.9, 0.3) {$+$};
+        \draw[draw=thesisBlue!40, thick] (1.2,0) rectangle (1.8,0.6);
+        \draw[draw=thesisBlue!40, step=0.2cm, thick] (1.2,0) grid (1.8,0.6);
+        \node[below, font=\scriptsize] at (1.5, 0) {$G$};
+        \node at (2.1, 0.3) {$=$};
+        \draw[draw=thesisBlue, thick] (2.4,0) rectangle (3.0,0.6);
+        \draw[draw=thesisBlue, step=0.2cm, thick] (2.4,0) grid (3.0,0.6);
+        \node[below, font=\scriptsize] at (2.7, 0) {$X$};
+      \end{scope}
+
+      % 2. BLOCK 2 (Yellow)
+      \node[boxYellow] (B2) at (-2.5, 14.3) {
+        \textbf{2. Scaling di Temperatura}\\
+        \textbf{Forward:} $Y = \frac{X}{\tau} \quad$ (Scala la propensione con la temperatura $\tau$)\\
+        \textbf{Backward:} $\frac{\partial Y_{ij}}{\partial X_{ij}} = \frac{1}{\tau} \implies \nabla_X J = \frac{1}{\tau} \nabla_Y J$
+      };
+
+      % Sketch 2
+      \begin{scope}[shift={(3.4, 14.0)}]
+        \draw[draw=thesisYellow, thick] (0,0) rectangle (0.6,0.6);
+        \draw[draw=thesisYellow, step=0.2cm, thick] (0,0) grid (0.6,0.6);
+        \node[below, font=\scriptsize] at (0.3, 0) {$X$};
+        \draw[-Stealth, thick] (0.9, 0.3) -- node[above, font=\scriptsize] {$/\tau$} (2.1, 0.3);
+        \draw[draw=thesisYellow, thick] (2.4,0) rectangle (3.0,0.6);
+        \draw[draw=thesisYellow, step=0.2cm, thick] (2.4,0) grid (3.0,0.6);
+        \node[below, font=\scriptsize] at (2.7, 0) {$Y$};
+      \end{scope}
+
+      % 3. BLOCK 3 (Green)
+      \node[boxGreen] (B3) at (-2.5, 10.6) {
+        \textbf{3. Regolarizzazione di Sinkhorn}\\
+        \textbf{Forward:} $P = \mathcal{S}(Y)$ (matrice doppiamente stocastica)\\
+        \quad dove $\mathcal{S}(Y) = \lim_{L \to \infty} S^L(Y)$ \\
+        \textbf{Backward:} $\nabla_Y J = \partial \mathcal{S}(Y)^\top \nabla_P J \quad$ (backpropagation su $\mathcal{S}$)
+      };
+
+      % Sketch 3
+      \begin{scope}[shift={(3.4, 10.3)}]
+        \draw[draw=thesisGreen, thick] (0,0) rectangle (0.6,0.6);
+        \draw[draw=thesisGreen, step=0.2cm, thick] (0,0) grid (0.6,0.6);
+        \node[below, font=\scriptsize] at (0.3, 0) {$Y$};
+        \draw[-Stealth, thick] (0.9, 0.3) -- node[above, font=\scriptsize] {$\mathcal{S}$} (2.1, 0.3);
+        \draw[draw=thesisGreen, thick] (2.4,0) rectangle (3.0,0.6);
+        \draw[draw=thesisGreen, step=0.2cm, thick] (2.4,0) grid (3.0,0.6);
+        \node[above=1pt, font=\scriptsize] at (2.7, 0.6) {$P^{(s)}$};
+        \draw[->, thesisSecondary] (3.0, 0.5) -- (3.3, 0.5) node[right, font=\tiny] {$1$};
+        \draw[->, thesisSecondary] (3.0, 0.3) -- (3.3, 0.3) node[right, font=\tiny] {$1$};
+        \draw[->, thesisSecondary] (3.0, 0.1) -- (3.3, 0.1) node[right, font=\tiny] {$1$};
+        \draw[->, thesisSecondary] (2.5, 0) -- (2.5, -0.3) node[below, font=\tiny] {$1$};
+        \draw[->, thesisSecondary] (2.7, 0) -- (2.7, -0.3) node[below, font=\tiny] {$1$};
+        \draw[->, thesisSecondary] (2.9, 0) -- (2.9, -0.3) node[below, font=\tiny] {$1$};
+      \end{scope}
+
+      % 4. BLOCK 4 (Tan)
+      \node[boxTan] (B4) at (-2.5, 6.9) {
+        \textbf{4. Rilassamento del Prefisso}\\
+        \textbf{Forward:} $\hat{x}^{(s,k)} = P v_k \quad$ (Prefisso morbido tramite vettore $v_k$)\\
+        \textbf{Backward:} $\nabla_P J = \sum_{k} \nabla_{\hat{x}^{(s,k)}} J \cdot v_k^\top \quad$ (somma sui prefissi)
+      };
+
+      % Sketch 4
+      \begin{scope}[shift={(3.4, 6.6)}]
+        \draw[draw=thesisTan, thick] (0,0) rectangle (0.6,0.6);
+        \draw[draw=thesisTan, step=0.2cm, thick] (0,0) grid (0.6,0.6);
+        \node[below, font=\scriptsize] at (0.3, 0) {$P^{(s)}$};
+        \node at (0.9, 0.3) {$\times$};
+        \draw[draw=thesisTan!80, thick] (1.2,0) rectangle (1.4,0.6);
+        \draw[draw=thesisTan!40, ystep=0.2cm, xstep=0.2cm] (1.2,0) grid (1.4,0.6);
+        \node[below, font=\scriptsize] at (1.3, 0) {$v_k$};
+        \node at (1.8, 0.3) {$=$};
+        \draw[draw=thesisTan, thick] (2.2,0) rectangle (2.4,0.6);
+        \draw[draw=thesisTan!50, ystep=0.2cm, xstep=0.2cm] (2.2,0) grid (2.4,0.6);
+        \node[below, font=\scriptsize] at (2.3, 0) {$\hat{x}^{(s,k)}$};
+      \end{scope}
+
+      % 5. BLOCK 5 (Accent)
+      \node[boxAccentStep] (B5) at (-2.5, 3.2) {
+        \textbf{5. Matching Cost (Binary Cross-Entropy)}\\
+        \textbf{Forward:} $E_{s,k} = \mathrm{BCE}(x, \hat{x}^{(s,k)})$ (distanza tra prefisso e dati $x$)\\
+        \textbf{Backward:} $\frac{\partial E_{s,k}}{\partial \hat{x}_j^{(s,k)}} = \frac{\hat{x}_j^{(s,k)} - x_j}{\hat{x}_j^{(s,k)}(1 - \hat{x}_j^{(s,k)})}$
+      };
+
+      % Sketch 5
+      \begin{scope}[shift={(3.4, 2.9)}]
+        \draw[draw=thesisAccent, thick] (0,0) rectangle (0.2,0.6);
+        \node[below, font=\scriptsize] at (0.1, 0) {$\hat{x}$};
+        \draw[draw=thesisSecondary!80, thick] (0.5,0) rectangle (0.7,0.6);
+        \node[below, font=\scriptsize] at (0.6, 0) {$x$};
+        \draw[->, thick] (0.9, 0.3) -- (1.3, 0.3);
+        \node[draw=thesisAccent, fill=thesisAccent!15, rounded corners=2pt, font=\tiny, inner sep=2pt] (bce_box) at (1.7, 0.3) {BCE};
+        \draw[->, thick] (bce_box) -- (2.4, 0.3) node[right, font=\scriptsize] {$E_{s,k}$};
+      \end{scope}
+
+      % 6. BLOCK 6 (Dark)
+      \node[boxDark] (B6) at (-2.5, -0.5) {
+        \textbf{6. Log-Sum-Exp (Surrogate Log-Likelihood)}\\
+        \textbf{Forward:} $J(S) = \log \sum_{s,k} \exp(-E_{s,k} - \log N - \log(n+1))$\\
+        \textbf{Backward:} $\frac{\partial J(S)}{\partial E_{s,k}} = -w_{s,k}$ (pesi della miscela softmax $w_{s,k}$)
+      };
+
+      % Sketch 6
+      \begin{scope}[shift={(3.4, -0.8)}]
+        \draw[draw=thesisDark, thick] (0,0) rectangle (0.2,0.6);
+        \node[below, font=\scriptsize] at (0.1, 0) {$E$};
+        \node[draw=thesisDark, fill=thesisDark!12, rounded corners=2pt, font=\tiny, inner sep=2pt] (lse_box) at (1.8, 0.3) {Log-Sum-Exp};
+        \draw[->, thick] (0.3, 0.3) -- (lse_box.west);
+        \draw[->, thick] (lse_box.east) -- ++(0.4, 0) node[right, font=\scriptsize] {$J(S)$};
+      \end{scope}
+
+      % Side arrows (Forward / Backward)
+      \draw[arrow] ($(B1.south) + (0.4,-0.15)$) -- ($(B2.north) + (0.4,0.15)$);
+      \draw[backArrow] ($(B2.north) + (-0.4,0.15)$) -- ($(B1.south) + (-0.4,-0.15)$);
+
+      \draw[arrow] ($(B2.south) + (0.4,-0.15)$) -- ($(B3.north) + (0.4,0.15)$);
+      \draw[backArrow] ($(B3.north) + (-0.4,0.15)$) -- ($(B2.south) + (-0.4,-0.15)$);
+
+      \draw[arrow] ($(B3.south) + (0.4,-0.15)$) -- ($(B4.north) + (0.4,0.15)$);
+      \draw[backArrow] ($(B4.north) + (-0.4,0.15)$) -- ($(B3.south) + (-0.4,-0.15)$);
+
+      \draw[arrow] ($(B4.south) + (0.4,-0.15)$) -- ($(B5.north) + (0.4,0.15)$);
+      \draw[backArrow] ($(B5.north) + (-0.4,0.15)$) -- ($(B4.south) + (-0.4,-0.15)$);
+
+      \draw[arrow] ($(B5.south) + (0.4,-0.15)$) -- ($(B6.north) + (0.4,0.15)$);
+      \draw[backArrow] ($(B6.north) + (-0.4,0.15)$) -- ($(B5.south) + (-0.4,-0.15)$);
+
+      % Flow labels
+      \node[font=\bfseries\small, text=thesisPrimary, rotate=-90] at (-8.6, 8.75) {Forward Pass};
+      \draw[arrow, thick] (-8.2, 18.5) -- (-8.2, -1.0);
+      
+      \node[font=\bfseries\small, text=thesisAccent, rotate=90] at (-9.4, 8.75) {Backpropagation};
+      \draw[backArrow, thick] (-9.0, -1.0) -- (-9.0, 18.5);
+
+    \end{tikzpicture}%
+  }
+  \caption{Catena computazionale dettagliata della surrogate log-likelihood $J(S)$ e flusso di retropropagazione del gradiente. Per ciascuno dei sei passaggi fondamentali, a sinistra sono riportate le equazioni algebriche del passo in avanti (Forward) e del passo all'indietro (Backward/Gradient), mentre a destra è mostrato uno schema grafico semplificato delle trasformazioni delle strutture dati coinvolte (matrici e vettori).}
+  \label{fig:catena_gradiente_dettaglio}
+\end{figure}
+
+\subsection{Surrogate EBM su dati continui}\label{subsec:ottimizzazione-surrogate-ebm-continuo}
+
+La surrogate likelihood descritta nella \colorBox[thesisDark]{Sezione \ref{subsec:ottimizzazione-surrogate-likelihood-formula}} si applica a osservazioni binarie $x \in \{0, 1\}^n$. Quando si opera con osservazioni vettoriali continue $x \in \mathbb{R}^n$, si adotta la formulazione dell'Event-Based Model introdotta nella \colorBox[thesisDark]{Sezione \ref{sec:estensione_dati_continui}}. La log-likelihood per un singolo campione, fissati un ordinamento $\pi$ e uno stadio $k$, si scrive come:
+\begin{equation}\label{eq:ebm-pointwise-continuous-loss}
+\log p(x \mid \pi, k) = \sum_{i:\, \pi_i \le k} \log f_i(x_i) + \sum_{i:\, \pi_i > k} \log g_i(x_i)
+\end{equation}
+\myequation{Likelihood EBM puntuale per dati continui.}
+
+Per isolare la dipendenza dalle variabili latenti $(\pi, k)$, si sommano e si sottraggono alla formula~\eqref{eq:ebm-pointwise-continuous-loss} le densità baseline in cui nessun evento si è verificato, $\sum_{i=1}^n \log g_i(x_i)$:
+\begin{equation*}
+\log p(x \mid \pi, k) = \sum_{i:\, \pi_i \le k} \log f_i(x_i) + \sum_{i:\, \pi_i > k} \log g_i(x_i) + \sum_{i=1}^n \log g_i(x_i) - \sum_{i=1}^n \log g_i(x_i)
+\end{equation*}
+
+Poiché l'indice $i$ scorre da $1$ a $n$, possiamo scomporre l'ultimo termine sommatorio in due parti disgiunte, separando gli eventi già occorsi ($\pi_i \le k$) da quelli non ancora occorsi ($\pi_i > k$):
+\begin{equation*}
+\sum_{i=1}^n \log g_i(x_i) = \sum_{i:\, \pi_i \le k} \log g_i(x_i) + \sum_{i:\, \pi_i > k} \log g_i(x_i)
+\end{equation*}
+
+Sostituendo questa scomposizione nell'espressione principale, si ottiene:
+\begin{align*}
+\log p(x \mid \pi, k) = &\sum_{i:\, \pi_i \le k} \log f_i(x_i) + \sum_{i:\, \pi_i > k} \log g_i(x_i) \\
++ &\sum_{i=1}^n \log g_i(x_i) - \left( \sum_{i:\, \pi_i \le k} \log g_i(x_i) + \sum_{i:\, \pi_i > k} \log g_i(x_i) \right)
+\end{align*}
+
+Distribuendo il segno meno, i contributi $\sum_{i:\, \pi_i > k} \log g_i(x_i)$ relativi agli eventi non ancora occorsi si annullano a vicenda:
+\begin{equation*}
+\log p(x \mid \pi, k) = \sum_{i=1}^n \log g_i(x_i) + \sum_{i:\, \pi_i \le k} \log f_i(x_i) - \sum_{i:\, \pi_i \le k} \log g_i(x_i)
+\end{equation*}
+
+Raggruppando le sommatorie e applicando le proprietà dei logaritmi, si ricava la log-likelihood espressa in termini di log-likelihood ratio:
+\begin{equation}\label{eq:ebm-llr-derivation}
+\log p(x \mid \pi, k) = \sum_{i=1}^n \log g_i(x_i) + \sum_{i:\, \pi_i \le k} \log \frac{f_i(x_i)}{g_i(x_i)}
+\end{equation}
+\myequation{Riscrittura della log-likelihood continua tramite log-likelihood ratio.}
+
+Esplicitando la sommatoria su tutti i nodi e introducendo la funzione indicatrice discreta $\mathbf{1}\{\pi_i \le k\}$, si ottiene:
+\begin{equation*}
+\log p(x \mid \pi, k) = \sum_{i=1}^n \log g_i(x_i) + \sum_{i=1}^n \mathbf{1}\{\pi_i \le k\} \log \frac{f_i(x_i)}{g_i(x_i)}
+\end{equation*}
+
+Per rendere il modello differenziabile rispetto ai parametri $S$, l'indicatore discreto viene sostituito dal prefisso morbido continuo $\hat{x}_i^{(s,k)} = (P^{(s)} v_k)_i$. Definendo per brevità il log-likelihood ratio della feature $i$ come $L_i(x_i) = \log\frac{f_i(x_i)}{g_i(x_i)}$, si ottiene la surrogate log-likelihood puntuale per un singolo campione $s$ e stadio $k$:
+\begin{equation}\label{eq:ebm-surrogate-pointwise}
+\log \tilde{p}(x \mid s, k) = \sum_{i=1}^n \log g_i(x_i) + \sum_{i=1}^n \hat{x}_i^{(s,k)} L_i(x_i)
+\end{equation}
+\myequation{Surrogate log-likelihood puntuale per dati continui.}
+
+Marginalizzando rispetto allo stadio latente $k$ e ai campioni di permutazioni morbide $P^{(s)} \sim \mathrm{G.S.}(S, \tau)$ sotto ipotesi di prior uniforme $p(k) = \frac{1}{n+1}$, si ricava l'analogo continuo della surrogate likelihood per un'osservazione continua:
+\begin{equation}\label{eq:surrogate-ebm-continuo}
+\log \tilde{p}(x \mid S) = \sum_{i=1}^n \log g_i(x_i) + \log \left( \frac{1}{N(n+1)}\sum_{s=1}^N \sum_{k=0}^n \exp\left(\sum_{i=1}^n \hat{x}_i^{(s,k)}\, L_i(x_i)\right) \right)
+\end{equation}
+\myequation{Surrogate log-likelihood per un singolo campione continuo.}
+
+Per un dataset $X_{\text{obs}} = \{x^{(j)}\}_{j=1}^M$ di osservazioni continue indipendenti, la funzione obiettivo del problema di ottimizzazione continuo da massimizzare diventa:
+\begin{equation}\label{eq:surrogate-ebm-continuo-dataset}
+J_{\text{cont}}(S) = \sum_{j=1}^M \log \tilde{p}(x^{(j)} \mid S)
+\end{equation}
+\myequation{Surrogate log-likelihood del dataset continuo.}
+
+La matrice di score $S$ viene aggiornata tramite gradient descent sulla funzione obiettivo negativa $-J_{\text{cont}}(S)$. 
+
+\paragraph{Catena del gradiente per dati continui.} La differenziabilità di $J_{\text{cont}}(S)$ rispetto a $S$ è garantita dalla medesima struttura della catena descritta nell'equazione~\eqref{eq:gradient-chain}, con due sole variazioni:
+\begin{itemize}
+    \item Il blocco di costo associato all'energia del matching $\text{BCE}(x, \hat{x})$ viene sostituito dal prodotto differenziabile $\hat{x}_i^{(s,k)} \cdot L_i(x_i)$.
+    \item La marginalizzazione sui pazienti è rappresentata dalla sommatoria esterna sull'indice $j$ della formula~\eqref{eq:surrogate-ebm-continuo-dataset}.
+\end{itemize}
+Il termine baseline $\sum_i \log g_i(x_i)$ è indipendente da $S$, fungendo da costante additiva che non influenza il gradiente $\nabla_S J_{\text{cont}}(S)$.
+
+\section{Apprendimento Strutturale tramite TGML}\label{sec:ottimizzazione-tgml}
+
+Il framework \emph{Task Graph Maximum Likelihood} (TGML), introdotto nell'articolo \colorBox{\cite{seminara2024tgml} \citeauthor{seminara2024tgml}}, offre un approccio differenziabile per apprendere un grafo delle dipendenze direttamente da un insieme di \emph{sequenze di eventi}. L'idea fondamentale è quella di trattare la generazione del grafo come un problema di Maximum Likelihood Estimation (MLE), in cui si cerca la matrice di adiacenza che massimizza la probabilità di osservare le sequenze fornite.
+
+Nel nostro contesto, le sequenze fornite corrispondono all'insieme $\Pi$ campionato in maniera differenziabile dalla matrice di score $S$. Per comprendere come avvenga l'apprendimento, è utile prima illustrare il principio matematico del framework su un generico insieme di sequenze $\mathcal{Y}$.
+
+\subsection{Modellazione della likelihood delle sequenze}
+Consideriamo un insieme di nodi $\mathcal{K}$ e supponiamo di avere a disposizione un set di sequenze $\mathcal{Y}$, dove ogni sequenza $y \in \mathcal{Y}$ rappresenta un possibile ordine di attivazione dei nodi. L'obiettivo è stimare un grafo diretto aciclico, rappresentato dalla sua matrice di adiacenza $Z$, che codifichi le dipendenze causali tra i nodi. In questa notazione, un arco $K_i \to K_j$ con peso $Z_{ij}$ indica che il nodo $K_j$ è una \textit{precondizione} per il nodo $K_i$.
+
+La probabilità di osservare una specifica sequenza $y$ dato il grafo $Z$ può essere fattorizzata come il prodotto delle probabilità condizionate di osservare il nodo $K_{y_t}$ al passo $t$, dato l'insieme dei nodi precedentemente osservati $\mathcal{O}(y, t) = \{y_0, \dots, y_{t-1}\}$:
+\begin{equation}\label{eq:tgml-fattorizzazione}
+P(y \mid Z) = \prod_{t=1}^{|y|} P(K_{y_t} \mid K_{\mathcal{O}(y, t)}, Z)
+\end{equation}
+\myequation{Fattorizzazione della likelihood di una sequenza}
+
+Il framework valuta la probabilità condizionata $P(K_{y_t} \mid K_{\mathcal{O}(y, t)}, Z)$ ispirandosi alla definizione classica di Laplace, intesa come il rapporto tra la "fattibilità" (casi favorevoli) di osservare il nodo corrente e la somma delle fattibilità di tutti i nodi non ancora osservati (casi possibili), denotati dall'insieme complementare $\bar{\mathcal{O}}(y, t)$.
+
+\paragraph{Grafo pesato differenziabile.}
+Per abilitare l'apprendimento basato sul gradiente, il framework opera su una matrice di adiacenza continua $Z$, dove $Z_{ij} \in [0,1]$. 
+La fattibilità di campionare il nodo $K_{y_t}$ viene definita come la somma dei pesi di tutti gli archi che collegano $K_{y_t}$ ai nodi già osservati nell'insieme $\mathcal{O}(y, t)$. Intuitivamente, se molte delle potenziali precondizioni di $K_{y_t}$ sono già state soddisfatte (cioè sono state osservate precedentemente), vi è una maggiore propensione che $K_{y_t}$ sia il prossimo nodo nella sequenza.
+
+La probabilità condizionata diventa quindi:
+\begin{equation}\label{eq:tgml-prob-condizionata}
+P(K_{y_t} \mid K_{\mathcal{O}(y, t)}, Z) = \frac{\sum_{j \in \mathcal{O}(y, t)} Z_{y_t, j}}{\sum_{h \in \bar{\mathcal{O}}(y, t)} \sum_{j \in \mathcal{O}(y, t)} Z_{h, j}}
+\end{equation}
+\myequation{Probabilità condizionata per un grafo pesato}
+
+\subsection{Task Graph Maximum Likelihood Loss}
+Assumendo che le sequenze in $\mathcal{Y}$ siano indipendenti e identicamente distribuite, la likelihood complessiva $P(\mathcal{Y} \mid Z)$ si ottiene moltiplicando le probabilità di tutte le sequenze. La massimizzazione di questa likelihood equivale alla minimizzazione del suo logaritmo negativo. 
+
+La funzione di costo risultante, la \textbf{Task Graph Maximum Likelihood (TGML) Loss}, assume la forma di una loss contrastiva:
+\begin{equation}\label{eq:tgml-loss-general}
+\begin{aligned}
+\mathcal{L}(\mathcal{Y}, Z) = - \sum_{k=1}^{|\mathcal{Y}|} \sum_{t=1}^{|y^{(k)}|} \Biggl[ & \log \sum_{j \in \mathcal{O}(y^{(k)}, t)} Z_{y^{(k)}_t, j} \\
+& - \beta \cdot \log \sum_{h \in \bar{\mathcal{O}}(y^{(k)}, t)} \sum_{j \in \mathcal{O}(y^{(k)}, t)} Z_{h, j} \Biggr]
+\end{aligned}
+\end{equation}
+\myequation{Funzione di costo TGML generale}
+dove $\beta > 0$ è un iperparametro che regola l'influenza del denominatore (termine contrastivo).
+
+Questa formulazione genera gradienti che rafforzano i pesi degli archi diretti dal nodo corrente verso i nodi già osservati (termine positivo, che consolida le precondizioni valide), spingendo al contempo verso lo zero i pesi degli archi che collegano nodi futuri a nodi già osservati. L'ottimizzazione di questa funzione permette di istanziare la struttura del grafo latente direttamente dall'evidenza temporale fornita dalle sequenze, creando le basi per il modulo di apprendimento che riceverà l'insieme $\Pi$.
+
+\subsection{Ottimizzazione del Grafo tramite TGML}
+Questa sezione formalizza come viene ottimizzata la matrice $Z$ usando il framework TGML e l'insieme di sequenze campionate $\Pi$.
+
+\paragraph{Parametrizzazione e Softmax.}
+Per garantire che il grafo sia aciclico e differenziabile, introduciamo una matrice di score non vincolata $A \in \mathbb{R}^{n \times n}$. La matrice di transizione $Z$ (dove $Z_{ij}$ rappresenta il peso dell'arco $i \to j$) viene calcolata applicando una softmax per riga, escludendo la diagonale principale (cappi) ponendola a $-\infty$:
+
+\begin{equation}\label{eq:tgml_softmax_A}
+Z_{ij} = \frac{\exp(A_{ij})}{\sum_{\ell \neq i} \exp(A_{i\ell})} \quad \text{per } i \neq j, \quad Z_{ii} = 0.
+\end{equation}
+\myequation{Mappatura differenziabile da $A$ a $Z$}
+
+\paragraph{TGML Loss sulle Sequenze.}
+Data la collezione di sequenze campionate $\Pi = \{\pi^{(1)}, \dots, \pi^{(N')}\}$, la loss da minimizzare rispetto ad $A$ è:
+
+\begin{equation}\label{eq:tgml-loss}
+\begin{aligned}
+\mathcal{L}(\Pi, Z) = -\frac{1}{N'(n-1)} \sum_{k=1}^{N'} \sum_{t=1}^{n-1} \Biggl[ & \log \sum_{j \in \mathcal{O}(\pi^{(k)}, t)} Z_{\pi^{(k)}_t, j} \\
+& - \beta \cdot \log \sum_{h \in \bar{\mathcal{O}}(\pi^{(k)}, t)} \sum_{j \in \mathcal{O}(\pi^{(k)}, t)} Z_{h, j} \Biggr],
+\end{aligned}
+\end{equation}
+\myequation{Funzione di costo TGML su sequenze campionate}
+\begin{itemize}
+  \item \textbf{Termine positivo:} premia la forza degli archi orientati verso i predecessori già osservati $\mathcal{O}(\pi^{(k)}, t)$.
+  \item \textbf{Termine contrastivo:} penalizza la presenza di archi che vanno da nodi futuri $\bar{\mathcal{O}}(\pi^{(k)}, t)$ a nodi già osservati $\mathcal{O}(\pi^{(k)}, t)$. $\beta > 0$ è l'iperparametro di bilanciamento.
+\end{itemize}
+
+\subsection{Risoluzione dell'ordine totale ed esempio analitico}
+Per comprendere visivamente come la Loss TGML risolva l'ambiguità tra nodi incomparabili, si consideri l'esempio in \colorBox[thesisDark]{Figura \ref{fig:tgml-gradienti}} con tre nodi ($A, B, C$) e due sequenze campionate: $\pi^{(1)} = (A, C, B)$ e $\pi^{(2)} = (A, B, C)$. 
+
+Il termine \textit{positivo} della loss premia le dipendenze coerenti con l'ordine osservato (es. $A$ precede $C$), mentre il termine \textit{contrastivo} penalizza le dipendenze che puntano "a ritroso" (es. assumere che $B$ preceda $C$ quando nella sequenza si osserva il contrario). 
+
+Poiché $A$ precede sempre sia $B$ che $C$, gli archi $A \to B$ e $A \to C$ ricevono solo gradienti positivi e si consolidano. Al contrario, $B$ e $C$ compaiono in ordine alterno: i gradienti positivi e negativi si bilanciano, annullando di fatto la probabilità di un arco diretto tra i due.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.7\textwidth}{!}{
+    \begin{tikzpicture}[
+      event/.style={circle, draw=thesisPrimary, fill=thesisAccent!15, minimum size=0.8cm, font=\small\bfseries, inner sep=0pt, thick},
+      posArrow/.style={-Stealth, thick, thesisGreen!80!black},
+      negArrow/.style={-Stealth, thick, dashed, thesisAccent},
+      finalArrow/.style={-Stealth, line width=1.5pt, thesisPrimary},
+      title/.style={font=\bfseries\normalsize, thesisPrimary, align=center},
+      box/.style={draw=thesisSecondary!40!white, fill=thesisLight!30!white, rounded corners, inner sep=10pt}
+    ]
+
+      % --- SEQUENZA 1 ---
+      \node[box, minimum width=5cm, minimum height=3.5cm] (box1) at (0,0) {};
+      \node[title] at (0, 1.2) {Sequenza $\pi^{(1)}$\\$(A, C, B)$};
+      
+      \node[event] (A1) at (-1.5, 0) {A};
+      \node[event] (C1) at (0, 0) {C};
+      \node[event] (B1) at (1.5, 0) {B};
+      
+      \draw[posArrow] (A1) to[bend left=30] node[above] {$+$} (C1);
+      \draw[posArrow] (A1) to[bend right=40] node[below] {$+$} (B1);
+      \draw[posArrow] (C1) to[bend left=30] node[above] {$+$} (B1);
+      \draw[negArrow] (B1) to[bend left=40] node[below] {$-$} (C1);
+
+      % --- SEQUENZA 2 ---
+      \node[box, minimum width=5cm, minimum height=3.5cm] (box2) at (7,0) {};
+      \node[title] at (7, 1.2) {Sequenza $\pi^{(2)}$\\$(A, B, C)$};
+      
+      \node[event] (A2) at (5.5, 0) {A};
+      \node[event] (B2) at (7, 0) {B};
+      \node[event] (C2) at (8.5, 0) {C};
+      
+      \draw[posArrow] (A2) to[bend left=30] node[above] {$+$} (B2);
+      \draw[posArrow] (A2) to[bend right=40] node[below] {$+$} (C2);
+      \draw[posArrow] (B2) to[bend left=30] node[above] {$+$} (C2);
+      \draw[negArrow] (C2) to[bend left=40] node[below] {$-$} (B2);
+
+      % --- GRAFO FINALE ---
+      \node[box, minimum width=5cm, minimum height=4cm] (box3) at (3.5,-4.5) {};
+      \node[title] at (3.5, -3.0) {Grafo Finale $\hat{Z}$};
+      
+      \node[event] (Af) at (3.5, -3.8) {A};
+      \node[event] (Bf) at (2.3, -5.5) {B};
+      \node[event] (Cf) at (4.7, -5.5) {C};
+      
+      \draw[finalArrow] (Af) to node[left=2pt, font=\scriptsize, text=thesisGreen!80!black] {$++$} (Bf);
+      \draw[finalArrow] (Af) to node[right=2pt, font=\scriptsize, text=thesisGreen!80!black] {$++$} (Cf);
+      
+      \draw[thick, dotted, thesisSecondary] (Bf) to node[below, font=\scriptsize] {$+ - \approx 0$} (Cf);
+
+      % Frecce di flusso
+      \draw[-Stealth, very thick, thesisSecondary] (0, -2) -- (2, -3.5);
+      \draw[-Stealth, very thick, thesisSecondary] (7, -2) -- (5, -3.5);
+
+    \end{tikzpicture}
+  }
+  \caption{Visualizzazione dell'effetto dei gradienti nella Loss TGML. Gli archi verdi indicano un gradiente positivo (dipendenza supportata dalla sequenza), mentre quelli rossi tratteggiati indicano un gradiente contrastivo (penalizzazione). Tra $B$ e $C$ i gradienti si annullano a vicenda, evitando la creazione di un arco.}
+  \label{fig:tgml-gradienti}
+\end{figure}
+
+\section{Estensioni Neurali}\label{sec:ottimizzazione-estensioni-neurali}
+Nel modello event-based classico, la stima dei parametri di miscela (GMM) viene effettuata in modo indipendente per ciascuna feature. Questa formulazione, per quanto matematicamente trattabile e computazionalmente efficiente, poggia sull'ipotesi semplificativa che le distribuzioni delle caratteristiche siano mutuamente indipendenti una volta condizionate allo stadio di attivazione del sistema. Nei dataset reali e nelle applicazioni complesse, tuttavia, le feature presentano forti correlazioni non lineari e interazioni cross-feature che una modellazione a singolo canale non è in grado di intercettare.
+
+
+\subsection{Event Model Neurale}\label{subsec:ottimizzazione-warmstart}
+Per superare tali limitazioni, si propone la transizione verso un \emph{event model neurale}. L'idea chiave consiste nel sostituire le funzioni di densità indipendenti con un Multi-Layer Perceptron (MLP) che mappa il vettore continuo della singola osservazione $x \in \mathbb{R}^n$ direttamente nel vettore delle probabilità latenti degli eventi, $p(x) = \sigma(\text{MLP}(x)) \in [0, 1]^n$. Ciascuna componente $p_i(x)$ denota la probabilità che la feature $i$-esima abbia subito la transizione di stato nella singola osservazione $x$ in esame.
+
+Il log-likelihood ratio $L_i(x) = \log \frac{f_i(x_i)}{g_i(x_i)}$, fondamentale per il calcolo della likelihood dell'EBM, si ricava direttamente dai logit pre-attivazione dell'MLP. Infatti, sfruttando la definizione della funzione sigmoidea $\sigma(z) = 1/(1 + e^{-z})$, si ottiene l'equivalenza diretta:
+\begin{equation}\label{eq:mlp_llr}
+L_i(x) = \log \frac{p_i(x)}{1 - p_i(x)} = \text{logit}_i(x).
+\end{equation}
+\myequation{Log-likelihood ratio espresso come logit neurale}
+Questo legame formale consente di integrare nativamente l'MLP all'interno del framework probabilistico dell'EBM differenziabile, conservandone la formulazione ma arricchendone la capacità espressiva.
+
+Tuttavia, poiché gli stadi reali del sistema sono variabili latenti e l'addestramento dell'MLP deve avvenire in regime non supervisionato, il sistema è intrinsecamente vulnerabile al problema del collasso del \emph{representation collapse}\footnote{Il representation collapse si verifica quando le rappresentazioni apprese dalla rete si riducono a valori non significativi, spesso a causa di una scarsa capacità di generalizzazione.}. Senza vincoli di regolarizzazione o inizializzazioni opportune, la rete tende a convergere verso minimi locali banali in cui le predizioni collassano su valori costanti (ad esempio, producendo $p_i(x) \approx 0$ o $p_i(x) \approx 1$ per ogni osservazione, indipendentemente dal reale profilo del campione).
+
+\subsection{Knowledge Distillation}
+Per prevenire il representation collapse, al posto di funzioni di regolarizzazione generiche, l'implementazione pratica del modulo si affida a una robusta procedura in due stadi. Nella prima fase si fa un \textbf{Warm-start} (lo schema è illustrato in \colorBox[thesisDark]{Figura \ref{fig:warmstart-schema}}), l'MLP viene addestrato a replicare le responsabilities univariate stimate preliminarmente dal GMM di ancoraggio (le quali incorporano già la polarità corretta per ciascun nodo). Questa particolare tecnica si chiama \emph{knowledge distillation} e consiste nel trasferire la conoscenza da un modello "insegnante" (GMM) a un modello "studente" (MLP), minimizzando la distanza tra le predizioni dell'MLP e le responsabilities del GMM.
+
+Indicando con $\text{resp}_i(x^{(j)}) = P(\text{evento } i \mid x^{(j)})$ il posteriore dello stato attivo stimato dal GMM per l'osservazione $j$-esima sulla feature $i$-esima, l'MLP minimizza la loss di Cross-Entropy Binaria (BCE):
+\begin{equation}\label{eq:warmstart_loss}
+  \begin{aligned}
+    \mathcal{L}_{\text{warm}}(X) = -\frac{1}{M}\sum_{j=1}^M \sum_{i=1}^n \biggl[ &\text{resp}_i(x^{(j)}) \log p_i(x^{(j)}) \\ + &(1 - \text{resp}_i(x^{(j)})) \log(1 - p_i(x^{(j)})) \biggr].
+  \end{aligned}
+\end{equation}
+\myequation{Loss di distillazione Warm-start per l'event-model neurale}
+
+Questa fase stabilizza i pesi dell'MLP ancorando le definizioni degli eventi a quelle del modello di miscela classico, posizionando i parametri in una regione ottimale dello spazio di ricerca. Solo in un secondo momento (fasi di fine-tuning e joint training) la rete verrà sbloccata per ottimizzare congiuntamente l'ordinamento latente $S$ e l'event detector tramite la loss di consistenza strutturale.
+
+\begin{figure}[t!]
+  \centering
+  \resizebox{0.9\textwidth}{!}{
+    \begin{tikzpicture}[
+      node distance=1.5cm and 1.8cm,
+      blockBlue/.style={draw=thesisBlue!80!black, fill=thesisBlueLight, rounded corners, thick, align=center, inner sep=8pt, font=\small, minimum width=2.8cm, minimum height=1.2cm},
+      blockYellow/.style={draw=thesisYellow!80!black, fill=thesisYellowLight, rounded corners, thick, align=center, inner sep=8pt, font=\small, minimum width=2.8cm, minimum height=1.2cm},
+      blockAccent/.style={draw=thesisAccent, fill=thesisLight, rounded corners, thick, align=center, inner sep=8pt, font=\small, minimum width=2.8cm, minimum height=1.2cm},
+      flowArrow/.style={-Stealth, thick, thesisPrimary},
+      gradArrow/.style={-Stealth, thick, dashed, thesisAccent, line width=1.2pt},
+      labelStyle/.style={font=\footnotesize\itshape, thesisSecondary!80!black, align=center}
+    ]
+
+      % Nodes Layout
+      % Column 1: Input Data
+      \node[draw=thesisSecondary, fill=white, thick, rounded corners, minimum width=2cm, minimum height=1cm, align=center, font=\small\bfseries] (input) at (0, 0) {Batch Dati\\$X \in \mathbb{R}^{M \times n}$};
+
+      % Column 2: Models (split path)
+      \node[blockBlue] (mlp) at (3.5, 1.2) {Event Model\\(MLP)};
+      \node[blockYellow] (gmm) at (3.5, -1.2) {Ancora GMM\\(Pre-fittata)};
+
+      % Column 3: Intermediates
+      \node[blockBlue] (preds) at (9.0, 1.2) {Predizioni MLP\\$p_j = \sigma(\text{MLP}(x_j))$};
+      \node[blockYellow] (resp) at (9.0, -1.2) {Responsabilities\\$\text{resp}_{\text{GMM}}(x_j)$};
+
+      % Column 4: Loss
+      \node[blockAccent] (loss) at (13.5, 0) {BCE Loss\\$\mathcal{L}_{\text{warm}} = \text{BCE}(p, \text{resp})$};
+
+      % Connections (Forward Flow)
+      \draw[flowArrow] (input) |- (mlp);
+      \draw[flowArrow] (input) |- (gmm);
+      
+      \draw[flowArrow] (mlp) -- (preds) node[midway, labelStyle, above=5pt] {forward};
+      \draw[flowArrow] (gmm) -- (resp) node[midway, labelStyle, below=5pt] {inferenza};
+
+      \draw[flowArrow] (preds) -| (loss.north west);
+      \draw[flowArrow] (resp) -| (loss.south west);
+
+      % Gradient Flow (Backpropagation)
+      \draw[gradArrow] (loss.north) -- (13.5, 2.6) -- (3.5, 2.6) node[midway, above=4pt, thesisAccent, labelStyle] {$\nabla \mathcal{L}_{\text{warm}}$ (Pre-training)} -- (mlp.north);
+
+    \end{tikzpicture}
+  }
+  \caption{Schema del Warm-start (inizializzazione via Knowledge Distillation). L'MLP viene pre-addestrato a riprodurre le responsabilities univariate stimate dal GMM di ancoraggio minimizzando una loss di Cross-Entropy Binaria (BCE).}
+  \label{fig:warmstart-schema}
+\end{figure}
+
+\subsection{Joint-Training}\label{subsec:ottimizzazione-joint-training}
+Uno dei vantaggi principali dell'approccio neurale risiede nella possibilità di eseguire un \emph{joint training} di tutti i moduli coinvolti nella pipeline. A differenza dell'inizializzazione statica, in questa fase sia i parametri dell'event-model neurale (MLP) sia i parametri del modulo di ordinamento (la matrice di score $S$ del layer di Sinkhorn) vengono ottimizzati simultaneamente tramite la discesa del gradiente.
+
+Durante il joint-training, la matrice $S$ viene scongelata, consentendo ai gradienti calcolati a partire dalla loss globale di retropropagarsi fino al layer di Sinkhorn. Questo flusso permette di aggiornare l'ordine temporale degli eventi alla luce delle feature complesse e non lineari apprese dall'MLP. Al contempo, le rappresentazioni dell'MLP si raffinano sotto il vincolo di coerenza strutturale imposto dall'ordinamento corrente. Tale sinergia consente al modello di correggere eventuali errori nelle polarità delle feature o incongruenze nella sequenza degli eventi che erano presenti nell'ancora GMM iniziale, migliorando sensibilmente le capacità di generalizzazione e la stabilità del modello su dati complessi.
+
+\subsection{Ottimizzazione tramite EM}\label{subsec:ottimizzazione-em}
+Come strategia alternativa al joint training simultaneo, il modello neurale può essere addestrato adottando uno schema alternato ispirato all'algoritmo di \textbf{Expectation-Maximization} (EM): l'EM è un paradigma classico per l'ottimizzazione di modelli probabilistici con variabili latenti, che alterna tra la stima delle distribuzioni latenti (E-step) e l'ottimizzazione dei parametri del modello (M-step). In questa formulazione, invece di aggiornare contemporaneamente tutti i pesi della rete MLP e la matrice di score $S$ ad ogni passo di gradiente, il processo di ottimizzazione viene suddiviso in cicli (\emph{rounds}) composti da due fasi distinte e alternate:
+
+\begin{enumerate}
+    \item \textbf{E-step (Expectation Step):} In questa fase, i parametri dell'event-model neurale (MLP) vengono congelati, mantenendo stabili le stime delle probabilità degli eventi per ciascun campione. La matrice di score $S$ del modulo di Sinkhorn viene invece sbloccata e ottimizzata tramite discesa del gradiente. Dal punto di vista concettuale, questo passo aggiorna la distribuzione latente sull'ordinamento degli eventi (rappresentata da $S$ e dalle relative permutazioni morbide) affinché si adatti al meglio alle caratteristiche estratte dall'event model corrente.
+    
+    \item \textbf{M-step (Maximization Step):} In questo passo, la situazione viene invertita: i parametri del modulo di Sinkhorn vengono congelati, fissando l'ordine degli eventi correntemente appreso. Vengono sbloccati i parametri dell'MLP, che vengono ottimizzati tramite gradiente per massimizzare la verosimiglianza del modello rispetto alla struttura di progressione fissata nell'E-step.
+\end{enumerate}
+
+La \colorBox[thesisDark]{Figura \ref{fig:joint-vs-em}} illustra la differenza nel flusso computazionale e di gradiente tra il joint-training e l'ottimizzazione EM.
+
+\begin{figure}[t!]
+  \centering
+  \resizebox{1\textwidth}{!}{
+    \begin{tikzpicture}[
+      node distance=1.2cm and 1.5cm,
+      blockBlue/.style={draw=thesisBlue!80!black, fill=thesisBlueLight, rounded corners=4pt, thick, align=center, inner sep=6pt, font=\small, minimum width=2.4cm, minimum height=1.0cm},
+      blockYellow/.style={draw=thesisYellow!80!black, fill=thesisYellowLight, rounded corners=4pt, thick, align=center, inner sep=6pt, font=\small, minimum width=2.4cm, minimum height=1.0cm},
+      blockAccent/.style={draw=thesisAccent, fill=thesisLight, rounded corners=4pt, thick, align=center, inner sep=6pt, font=\small, minimum width=2.4cm, minimum height=1.0cm},
+      blockFrozen/.style={draw=thesisSecondary!50, fill=thesisSecondary!10, dashed, rounded corners=4pt, thick, align=center, inner sep=6pt, font=\small, minimum width=2.4cm, minimum height=1.0cm, text=thesisSecondary},
+      flowArrow/.style={-Stealth, thick, thesisPrimary},
+      gradArrow/.style={-Stealth, thick, dashed, thesisAccent, line width=1.2pt},
+      title/.style={font=\bfseries\normalsize, thesisPrimary, align=center},
+      box/.style={draw=thesisSecondary!30, fill=thesisLight!10, rounded corners=6pt, inner sep=12pt}
+    ]
+
+      % === SCHEMA 1: JOINT TRAINING (A Sinistra) ===
+      % Box molto largo (8.4cm) per contenere le etichette dei gradienti ai lati senza clipping
+      \node[box, minimum width=8.4cm, minimum height=9.6cm] (boxJoint) at (0,0) {};
+      \node[title, anchor=north] at (0, 4.4) {A. Joint-Training\\(Simultaneo)};
+
+      \node[draw=thesisSecondary, fill=white, thick, rounded corners, font=\scriptsize] (inJ) at (0, 2.8) {Batch Dati $X$};
+      \node[blockBlue] (mlpJ) at (-1.6, 0.8) {Event Model\\(MLP)};
+      \node[blockYellow] (sinkJ) at (1.6, 0.8) {Ordinamento\\(Sinkhorn)};
+      \node[blockAccent, minimum width=4.8cm] (lossJ) at (0, -2.0) {Loss Complessiva\\$\mathcal{L}_{\text{EBM}} + \lambda \mathcal{L}_{\text{BCE}}$};
+
+      % Frecce Forward Joint
+      \draw[flowArrow] (inJ.south) -| (mlpJ.north);
+      \draw[flowArrow] (inJ.south) -| (sinkJ.north);
+      \draw[flowArrow] (mlpJ.south) -- (mlpJ.south |- lossJ.north);
+      \draw[flowArrow] (sinkJ.south) -- (sinkJ.south |- lossJ.north);
+
+      % Frecce Backward Joint (flusso pulito a U-turn con 1.2cm di margine interno)
+      \draw[gradArrow] (lossJ.west) -- (-3.4, -2.0) -- (-3.4, 0.8) node[midway, left, font=\scriptsize] {$\nabla_{\theta_M}$} -- (mlpJ.west);
+      \draw[gradArrow] (lossJ.east) -- (3.4, -2.0) -- (3.4, 0.8) node[midway, right, font=\scriptsize] {$\nabla_{S}$} -- (sinkJ.east);
+
+
+      % === SCHEMA 2: EM OPTIMIZATION (A Destra, traslato a X=10.0 per evitare sovrapposizioni) ===
+      % Box molto largo (8.4cm) e coordinata X centrata a 10.0
+      \node[box, minimum width=8.4cm, minimum height=9.6cm] (boxEM) at (10.0,0) {};
+      \node[title, anchor=north] at (10.0, 4.4) {B. Ottimizzazione EM\\(Alternata)};
+
+      % E-Step representation
+      \node[font=\bfseries\small, text=thesisDark] at (10.0, 3.0) {E-Step (Aggiorna Sinkhorn)};
+      \node[blockFrozen] (mlpE) at (8.4, 1.8) {MLP\\(FROZEN)};
+      \node[blockYellow] (sinkE) at (11.6, 1.8) {Sinkhorn\\(ACTIVE)};
+      \node[blockAccent, minimum width=4.8cm] (lossE) at (10.0, 0.0) {Loss E-Step};
+      
+      \draw[flowArrow] (mlpE.south) -- (mlpE.south |- lossE.north);
+      \draw[flowArrow] (sinkE.south) -- (sinkE.south |- lossE.north);
+      \draw[gradArrow] (lossE.east) -- (13.4, 0.0) -- (13.4, 1.8) node[midway, right, font=\scriptsize] {$\nabla_{S}$} -- (sinkE.east);
+
+      % M-Step representation
+      \node[font=\bfseries\small, text=thesisDark] at (10.0, -1.0) {M-Step (Aggiorna MLP)};
+      \node[blockBlue] (mlpM) at (8.4, -2.2) {MLP\\(ACTIVE)};
+      \node[blockFrozen] (sinkM) at (11.6, -2.2) {Sinkhorn\\(FROZEN)};
+      \node[blockAccent, minimum width=4.8cm] (lossM) at (10.0, -4.0) {Loss M-Step};
+
+      \draw[flowArrow] (mlpM.south) -- (mlpM.south |- lossM.north);
+      \draw[flowArrow] (sinkM.south) -- (sinkM.south |- lossM.north);
+      \draw[gradArrow] (lossM.west) -- (6.6, -4.0) -- (6.6, -2.2) node[midway, left, font=\scriptsize] {$\nabla_{\theta_M}$} -- (mlpM.west);
+
+    \end{tikzpicture}
+  }
+  \caption{Confronto del flusso di aggiornamento dei parametri tra Joint-Training e Ottimizzazione EM. (A) Nel joint-training, il gradiente della loss globale fluisce simultaneamente sia verso l'event model (MLP) che verso il modulo di ordinamento (Sinkhorn). (B) Nell'ottimizzazione EM, il flusso si alterna: nell'E-step viene aggiornato solo il modulo di Sinkhorn (MLP congelato), mentre nell'M-step viene ottimizzato solo l'MLP (Sinkhorn congelato).}
+  \label{fig:joint-vs-em}
+\end{figure}
+
