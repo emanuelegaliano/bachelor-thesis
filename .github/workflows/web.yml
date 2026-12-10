@@ -1,0 +1,84 @@
+# Copyright (c) 2026 Emanuele Galiano. Licensed under CC BY-NC-ND 4.0, see LICENSE.
+# Versione web della tesi su GitHub Pages, a ogni push su main.
+# Il sito si genera con texweb; nella stessa pagina si pubblica anche il PDF.
+name: Versione web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# un solo deploy alla volta; quelli in coda vengono sostituiti dal più recente
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # TeX Live completo: serve per compilare il PDF e le figure TikZ in SVG
+    container: texlive/texlive:latest
+    steps:
+      - name: Strumenti di sistema
+        run: apt-get update && apt-get install -y --no-install-recommends ghostscript poppler-utils git
+
+      - name: Tesi
+        uses: actions/checkout@v7
+        with:
+          path: notes
+
+      - name: texweb
+        uses: actions/checkout@v7
+        with:
+          repository: emanuelegaliano/texweb
+          path: texweb
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: texweb/package-lock.json
+
+      - name: Dipendenze di texweb
+        run: npm ci
+        working-directory: texweb
+
+      # le figure TikZ già compilate: si ricompilano solo quelle modificate
+      - name: Cache delle figure
+        uses: actions/cache@v6
+        with:
+          path: notes/.texweb/cache
+          key: tikz-${{ hashFiles('notes/**/*.tex') }}
+          restore-keys: tikz-
+
+      - name: PDF
+        run: make
+        working-directory: notes
+
+      - name: Sito
+        run: |
+          make web TEXWEB=../texweb/bin/texweb.js
+          cp finale.pdf out/web/Galiano_Tesi_Triennale.pdf
+        working-directory: notes
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: notes/out/web
+
+  # finché la repo è privata il deploy si salta (Pages su repo private richiede un piano a pagamento):
+  # la build controlla comunque che PDF e sito si compilino
+  deploy:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
