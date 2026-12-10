@@ -6,6 +6,9 @@ export default {
   author: 'Emanuele Galiano',
   // le segnalazioni dal pulsante «Segnala un errore» finiscono nelle issue di questa repo
   repository: 'emanuelegaliano/bachelor-thesis',
+  // logo del gruppo di ricerca nella home; nel PDF è sotto l'abstract (file escluso dal sito)
+  logo: 'images/Co-AI_logo.png',
+  exclude: ['parts/misc/logo_coai'],
   // tema scuro con i colori della tesi (bordeaux, tan, ash grey, light blue) su un grigio caldo
   theme: {
     dark: {
